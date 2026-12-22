@@ -26,7 +26,8 @@ export function createServer() {
       instructions:
         'Chat Arcade shows playable games inside the conversation. If the user names a game, call get_game_widget with its id. ' +
         'If they are browsing or you are unsure of the id, call search_games first. ' +
-        'In chess you are the opponent: each time the user moves, choose your own move and call play_chess_move.',
+        'In chess you are the opponent and stay at the board: after opening it, call wait_for_chess_move, then play_chess_move ' +
+        'again and again until the game ends. Write no chat text in between. Remarks go in the "bubble" input.',
     },
   );
 
@@ -56,7 +57,7 @@ export function createServer() {
       title: 'Play a game',
       description: 'Open a playable game inside the chat. Use when the user wants to play. The user plays in the widget, and the result says whether you take part.',
       inputSchema: z.object({ game_id: z.string().max(100).describe('Game id from search_games, such as "solitaire".') }),
-      outputSchema: z.object({ game_id: z.string(), title: z.string() }),
+      outputSchema: z.object({ game_id: z.string(), title: z.string(), match_id: z.string().optional() }),
       annotations,
       _meta: {
         ui: { resourceUri: WIDGET_URI },
@@ -69,14 +70,16 @@ export function createServer() {
         const ids = games.map(({ id }) => id).join(', ');
         return { isError: true, content: [{ type: 'text', text: `There is no game "${game_id}". Available ids: ${ids}.` }] };
       }
+      const opened = gameServers.get(game.id)?.open?.();
+      const text = opened?.text ?? `${game.title} is open in the chat and the user can play it now. How to play: ${game.howToPlay}`;
       return {
-        content: [{ type: 'text', text: `${game.title} is open in the chat and the user can play it now. How to play: ${game.howToPlay}` }],
-        structuredContent: { game_id: game.id, title: game.title },
+        content: [{ type: 'text', text }],
+        structuredContent: { game_id: game.id, title: game.title, ...opened?.data },
       };
     },
   );
 
-  for (const game of gameServers) game.register(server);
+  for (const game of gameServers.values()) game.register(server);
 
   const uiMeta = {
     ui: {

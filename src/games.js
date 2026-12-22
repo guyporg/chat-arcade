@@ -14,13 +14,13 @@ export const games = readdirSync(join(root, 'games'), { withFileTypes: true })
   .map((entry) => ({ id: entry.name, ...JSON.parse(read('games', entry.name, 'game.json')) }))
   .sort((a, b) => a.title.localeCompare(b.title));
 
-/** A game may have a server.js that adds its own tools. It exports register(server). */
-export const gameServers = await Promise.all(
-  games
-    .map(({ id }) => join(root, 'games', id, 'server.js'))
-    .filter((path) => existsSync(path))
-    .map((path) => import(pathToFileURL(path).href)),
-);
+/** A game may have a server.js. It exports register(server), which adds tools, and may export open(),
+    which returns { data, text }: data for the widget and text for the assistant. */
+export const gameServers = new Map();
+for (const { id } of games) {
+  const path = join(root, 'games', id, 'server.js');
+  if (existsSync(path)) gameServers.set(id, await import(pathToFileURL(path).href));
+}
 
 export const findGame = (id) => games.find((game) => game.id === id);
 
