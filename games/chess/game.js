@@ -30,11 +30,13 @@ Arcade.register('chess', {
     const root = document.createElement('div');
     root.className = 'chess';
     root.innerHTML = 
-      '<div class="chat"><span class="face"></span><p class="bubble" dir="auto" aria-live="polite"></p></div>' +
+      '<div class="chat"><span class="face"></span><div class="says"><div class="name"><strong>Chat</strong> <span></span></div>' +
+      '<p class="bubble" dir="auto" aria-live="polite"></p></div></div>' +
       '<div class="board"></div><div class="info"><p aria-live="polite"></p></div>';
     stage.append(root);
     const board = root.querySelector('.board');
     const face = root.querySelector('.face');
+    const side = root.querySelector('.name span');
     const bubble = root.querySelector('.bubble');
     const info = root.querySelector('.info p');
     const again = document.createElement('button');
@@ -51,7 +53,7 @@ Arcade.register('chess', {
       return element;
     });
     const sideButton = arcade.addButton('', () => start(engine.other(match.user)));
-    arcade.addButton('New game', () => start(match.user), { primary: true });
+    arcade.addButton('New game', () => start(match.user));
 
     // ---- Drawing --------------------------------------------------------
     /** The board square shown at a place on the screen, counted from the top left. */
@@ -89,6 +91,7 @@ Arcade.register('chess', {
           (piece ? drawPiece(piece) : '');
       });
       face.innerHTML = drawPiece(match.user === 'w' ? 'k' : 'K');
+      side.textContent = `plays ${SIDES[engine.other(match.user)]}`;
       arcade.setStatus(`You play ${SIDES[match.user]}`);
       sideButton.textContent = `Play as ${SIDES[engine.other(match.user)]}`;
       renderInfo();
@@ -96,22 +99,26 @@ Arcade.register('chess', {
 
     function renderInfo() {
       const { result, san, check } = game;
-      const lastMove = san.length ? ` <span>${Math.ceil(san.length / 2)}${san.length % 2 ? '.' : '...'} ${san.at(-1)}</span>` : '';
+      const lastMove = san.length ? ` <span>Last move: ${san.at(-1)}</span>` : '';
       let text;
       if (result) text = `<strong>${!result.winner ? 'Draw' : result.winner === match.user ? 'You won' : 'The chat won'}</strong> <span>by ${result.reason}</span>`;
-      else if (isMyTurn()) text = `<strong>${check ? 'You are in check' : 'Your turn'}</strong>${lastMove}`;
+      else if (isMyTurn()) text = `<strong>${check ? 'Your turn: you are in check' : 'Your turn'}</strong>${lastMove}`;
       else if (problem) text = problem;
-      else text = `<strong>${listening ? 'The chat is thinking' : 'The chat has left the board'}</strong>${listening ? lastMove : ''}`;
+      else text = `<strong>${listening ? 'The chat is thinking' : 'The chat has left'}</strong>${listening ? lastMove : ''}`;
       if (info.innerHTML !== text) info.innerHTML = text;
+      info.parentElement.classList.toggle('mine', isMyTurn());
       again.hidden = isMyTurn() || !!result || listening || !arcade.inChat;
 
-      // While the assistant thinks, the bubble shows dots. Otherwise it shows the last remark.
+      // While the assistant thinks, the bubble shows dots. Otherwise it shows the last remark, or a quiet note.
       const thinking = !isMyTurn() && !result && listening && arcade.inChat;
       bubble.classList.toggle('thinking', thinking);
-      bubble.classList.toggle('empty', !thinking && !remark.text);
+      const note = result ? 'The game is over' : isMyTurn() ? 'Waiting for your move' : 'Away from the board';
+      const words = remark.text || (arcade.inChat ? note : '');
+      bubble.classList.toggle('quiet', !thinking && !remark.text);
+      bubble.classList.toggle('long', !thinking && words.length > 90);
       if (thinking) {
         if (!bubble.querySelector('i')) bubble.innerHTML = '<i></i><i></i><i></i>';
-      } else if (bubble.textContent !== remark.text || bubble.querySelector('i')) bubble.textContent = remark.text;
+      } else if (bubble.textContent !== words || bubble.querySelector('i')) bubble.textContent = words;
     }
 
     /** Slides the piece that just moved into place. */
@@ -288,11 +295,17 @@ Arcade.register('chess', {
 
     return {
       layout({ width, height }) {
-        const room = Math.min(width - 24, height ? height - 128 : 400);
+        // On a phone held sideways, the messages go beside the board. Otherwise they go above and below it.
+        const wide = !!height && height < 440 && width > height * 1.4;
+        const room = wide ? height - 16 : Math.min(width - 24, height ? height - 188 : 400);
         const size = Math.floor(Math.max(200, room) / 8);
+        const total = size * 8 + (wide ? 256 : 0);
+        root.classList.toggle('wide', wide);
         root.style.setProperty('--s', `${size}px`);
-        root.style.width = `${size * 8}px`;
-        return size * 8;
+        root.style.width = `${total}px`;
+        // In full screen, the game sits in the middle.
+        root.style.marginTop = height ? `${Math.max(0, Math.floor((height - root.offsetHeight) / 2))}px` : '';
+        return total;
       },
     };
   },

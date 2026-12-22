@@ -43,6 +43,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+body { display: flow-root; } /* so the reported height includes the margins */
 body {
   background: var(--table);
   color: var(--ink);
@@ -50,7 +51,7 @@ body {
   overflow: hidden;
 }
 :root[data-mode="fullscreen"] body { height: 100vh; }
-.bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: min(var(--width), 100% - 24px); margin: 0 auto; padding: 16px 0 6px; }
+.bar { position: relative; z-index: 3000; display: flex; align-items: center; gap: 8px; width: min(var(--width), 100% - 24px); margin: 0 auto; padding: 16px 0 6px; }
 .bar h1 { margin: 0; font-size: 24px; line-height: 1.15; font-weight: 500; }
 #status { display: block; min-height: 18px; color: var(--ink-soft); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #actions { margin-left: auto; display: flex; gap: 6px; }
@@ -72,10 +73,14 @@ body {
 .button.primary:hover { opacity: .88; }
 .button[hidden] { display: none; }
 .button svg { display: block; }
+#menu-button { width: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; }
+#menu-button[hidden] { display: none; }
+#menu { position: absolute; right: 0; top: calc(100% - 2px); min-width: 180px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--table); box-shadow: 0 8px 24px rgb(0 0 0 / .18); }
+#menu .button { display: block; width: 100%; min-height: 44px; border: 0; text-align: left; font-size: 15px; }
+#menu .button[hidden] { display: none; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .note { margin: 0; padding: 32px 12px; text-align: center; color: var(--ink-soft); }
 @media (max-width: 420px) {
   .bar h1 { font-size: 20px; }
-  #actions { gap: 4px; }
-  .button { padding: 0 9px; }
+  :root[data-mode="fullscreen"] .bar { padding-top: 8px; }
 }

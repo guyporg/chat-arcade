@@ -113,6 +113,8 @@ All games share one look, set at the top of `widget/shell.css`. The background, 
 app, light or dark, through the standard MCP Apps style variables. Apps that send none get the built-in colours. Boards,
 pieces and cards keep the same colours everywhere. Change a value there and every game changes.
 
+New games ask the chat app to open in full screen. Buttons that a game adds go in the menu at the top right.
+
 ## Add a game
 
 1. Create `games/my-game/game.json`. The folder name is the game's id.
@@ -135,7 +137,7 @@ pieces and cards keep the same colours everywhere. Change a value there and ever
    Arcade.register('my-game', {
      title: 'My Game',
      mount(stage, arcade) {
-       // Draw inside `stage`. Available: arcade.addButton(label, onClick, { primary }), arcade.setStatus(text),
+       // Draw inside `stage`. Available: arcade.addButton(label, onClick), arcade.setStatus(text),
        // arcade.save(state), arcade.load(), arcade.tellAssistant(text). For games that play with the chat:
        // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args). A third argument of mount
        // holds the details from get_game_widget.

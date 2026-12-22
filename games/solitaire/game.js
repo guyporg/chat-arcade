@@ -61,9 +61,9 @@ Arcade.register('solitaire', {
     win.innerHTML = '<p></p><button type="button" class="button primary">New game</button>';
     win.querySelector('button').addEventListener('click', newGame);
 
-    const finishButton = arcade.addButton('Finish', finish);
+    const finishButton = arcade.addButton('Finish', finish, { visible: true });
     const undoButton = arcade.addButton('Undo', undo);
-    arcade.addButton('New game', newGame, { primary: true });
+    arcade.addButton('New game', newGame);
 
     // ---- Drawing --------------------------------------------------------
     const columnX = (i) => i * (size.w + size.gap);
@@ -247,7 +247,9 @@ Arcade.register('solitaire', {
         const byHeight = height ? (height - 20 - gap * 1.5) / 3.9 / 1.4 : 76;
         const w = Math.floor(Math.max(30, Math.min(byWidth, byHeight)));
         const h = Math.round(w * 1.4);
-        size = { w, h, gap, height: Math.round(height ? height - 20 : Math.max(inner, h * 3.9 + gap * 1.5)) };
+        size = { w, h, gap, height: Math.round(height ? Math.min(height - 20, h * 6.6) : Math.max(inner, h * 3.9 + gap * 1.5)) };
+        // In full screen, the game sits in the middle.
+        table.style.marginTop = height ? `${Math.max(8, Math.floor((height - size.height) / 2))}px` : '';
         table.style.width = `${7 * w + 6 * gap}px`;
         table.style.marginInline = 'auto';
         table.classList.add('still'); // do not animate a resize

@@ -32,7 +32,7 @@ window.Arcade = (() => {
     if (inset) document.body.style.padding = `${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px`;
     if (fullscreenButton) {
       fullscreenButton.hidden = !context.availableDisplayModes?.includes('fullscreen');
-      fullscreenButton.setAttribute('aria-label', isFullscreen() ? 'Exit full screen' : 'Full screen');
+      fullscreenButton.textContent = isFullscreen() ? 'Exit full screen' : 'Full screen';
     }
     layout();
   }
@@ -64,28 +64,53 @@ window.Arcade = (() => {
     }
   }
 
-  /** Each game has one primary button: New game. */
-  function addButton(label, onClick, { primary = false } = {}) {
+  /** Adds an item to the menu. Pass { visible: true } for a button that belongs next to it, such as a rare shortcut. */
+  function addButton(label, onClick, { visible = false } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = primary ? 'button primary' : 'button';
+    button.className = visible ? 'button primary' : 'button';
     button.textContent = label;
-    button.addEventListener('click', onClick);
-    $('actions').append(button);
+    button.addEventListener('click', () => {
+      openMenu(false);
+      onClick();
+    });
+    $(visible ? 'actions' : 'menu').append(button);
     return button;
   }
 
+  function openMenu(open) {
+    if ($('menu').hidden === !open) return;
+    const inside = $('menu').contains(document.activeElement);
+    $('menu').hidden = !open;
+    $('menu-button').setAttribute('aria-expanded', String(open));
+    if (open) $('menu').querySelector('button:not([hidden], :disabled)')?.focus({ focusVisible: false });
+    else if (inside) $('menu-button').focus({ focusVisible: false });
+  }
+
+  function setDisplayMode(mode) {
+    return bridge.request('ui/request-display-mode', { mode }).then((result) => {
+      bridge.context.displayMode = result.mode;
+      applyContext(bridge.context);
+    }, () => {}); // the chat app may refuse
+  }
+
   function addFullscreenButton() {
-    fullscreenButton = addButton('', () => {
-      const mode = isFullscreen() ? 'inline' : 'fullscreen';
-      bridge.request('ui/request-display-mode', { mode }).then((result) => {
-        bridge.context.displayMode = result.mode;
-        applyContext(bridge.context);
-      }, () => {});
-    });
-    fullscreenButton.innerHTML =
-      '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>';
+    fullscreenButton = addButton('', () => setDisplayMode(isFullscreen() ? 'inline' : 'fullscreen'));
     fullscreenButton.hidden = true;
+  }
+
+  /** A new game starts in full screen. One that is reopened, as when scrolling back in a chat, stays in its place. */
+  function startInFullscreen() {
+    const { viewState, availableDisplayModes, toolInfo } = bridge?.context ?? {};
+    if (viewState || isFullscreen() || !availableDisplayModes?.includes('fullscreen')) return;
+    if (toolInfo?.id !== undefined) {
+      const key = `chat-arcade:opened:${toolInfo.id}`;
+      try {
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, '1');
+      } catch {} // storage can be blocked inside a sandbox
+    }
+    setDisplayMode('fullscreen');
   }
 
   function showNote(text) {
@@ -105,6 +130,9 @@ window.Arcade = (() => {
     $('title').textContent = game.title;
     $('status').textContent = '';
     $('actions').replaceChildren();
+    $('menu').replaceChildren();
+    $('menu-button').hidden = false;
+    const isNew = !bridge?.context.viewState; // mounting saves a state, so look first
     $('stage').replaceChildren();
     current = game.mount($('stage'), {
       addButton,
@@ -132,6 +160,7 @@ window.Arcade = (() => {
     }, details);
     addFullscreenButton();
     applyContext(bridge?.context);
+    if (isNew) startInFullscreen();
   }
 
   function reportSize() {
@@ -149,6 +178,9 @@ window.Arcade = (() => {
     register: (id, game) => { games[id] = game; },
     start() {
       window.addEventListener('resize', layout);
+      $('menu-button').addEventListener('click', () => openMenu($('menu').hidden));
+      document.addEventListener('pointerdown', ({ target }) => { if (!target.closest('#menu, #menu-button')) openMenu(false); });
+      document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') openMenu(false); });
       prefersDark.addEventListener('change', () => applyContext(bridge?.context));
       applyContext();
       if (!embedded) return open({ game_id: location.pathname.split('/').pop() });
