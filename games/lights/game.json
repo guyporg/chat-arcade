@@ -1,0 +1,30 @@
+{
+  "title": "Follow the Lights",
+  "description": "Watch the lights, then repeat the pattern. It grows by one each time.",
+  "tags": [
+    "pattern",
+    "sequence",
+    "colours",
+    "memory",
+    "brain",
+    "seniors",
+    "older people",
+    "relaxing"
+  ],
+  "players": "1",
+  "howToPlay": "Watch the lights, then tap them in the same order.",
+  "actions": {
+    "new_game": "Start a new round",
+    "easier": "Go down one level",
+    "harder": "Go up one level",
+    "repeat": "Show the pattern again",
+    "sound_on": "Turn the sound on",
+    "sound_off": "Turn the sound off"
+  },
+  "scripts": [
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
+}

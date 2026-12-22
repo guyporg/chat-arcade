@@ -8,6 +8,10 @@ Claude, ChatGPT and other chat apps that support it.
 
 - **Solitaire:** classic Klondike for one player.
 - **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
+- **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
+  plays for empty seats.
+- **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
+  pictures and no time limits. They start easy and grow with the player.
 
 ## Tools
 
@@ -19,6 +23,8 @@ Claude, ChatGPT and other chat apps that support it.
 | `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
+| `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
+| `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
 | `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
@@ -109,6 +115,13 @@ games/<id>/       Rules (engine.js), screen (game.js), styles, details (game.jso
 scripts/          Local server, stdio server, setup and preview
 test-host/        Stand-in chat app for previews
 ```
+
+## Bridge with sub-agents
+
+`get_game_widget` returns a ready prompt for West, North and East. An assistant that can start sub-agents starts three,
+and each one calls `play_bridge` for its own seat, so it is told only what that seat may know. An assistant that cannot
+plays all three seats itself. If nobody sits down within a minute, or a player is silent for 75 seconds, the computer
+plays for that seat, so the game never stops. When North or South declares, the user plays both hands.
 
 ## Theme
 

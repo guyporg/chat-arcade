@@ -1,0 +1,3 @@
+.pairs .tile { width: var(--size); height: var(--size); }
+.pairs .tile.down { border-color: var(--card); background: var(--card-back); box-shadow: 0 0 0 1px var(--card-line); }
+.pairs .tile.down > * { visibility: hidden; }

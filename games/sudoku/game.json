@@ -1,0 +1,30 @@
+{
+  "title": "Gentle Sudoku",
+  "description": "Sudoku that starts very small, with large numbers and help when you want it.",
+  "tags": [
+    "numbers",
+    "logic",
+    "puzzle",
+    "memory",
+    "brain",
+    "seniors",
+    "older people",
+    "relaxing"
+  ],
+  "players": "1",
+  "howToPlay": "Fill each row, column and box with every number once. Tap a square, then a number.",
+  "actions": {
+    "new_game": "Start a new round",
+    "easier": "Go down one level",
+    "harder": "Go up one level",
+    "hint": "Fill in one square",
+    "undo": "Take back the last number"
+  },
+  "scripts": [
+    "engine.js",
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
+}

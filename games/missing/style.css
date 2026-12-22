@@ -1,0 +1,8 @@
+.missing .tile { width: var(--size); height: var(--size); }
+.missing .grid .tile { cursor: default; }
+.missing .choices { display: flex; justify-content: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.missing .choices[hidden] { display: none; }
+.missing .choices .tile { border-color: var(--highlight); }
+.missing .choices .good { border-color: #2f7d4f; }
+.missing .choices .bad { border-color: #b4532a; }
+.missing .choices .plain { opacity: .5; }
