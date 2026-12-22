@@ -1,0 +1,26 @@
+{
+  "name": "chat-arcade",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An MCP server that puts playable games inside AI chats.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "sh scripts/setup.sh",
+    "dev": "node --watch scripts/serve.js",
+    "start": "node scripts/serve.js",
+    "stdio": "node scripts/stdio.js",
+    "test": "node --test",
+    "preview": "node scripts/preview.js",
+    "inline": "node scripts/inline.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.3.1",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.3.1"
+  }
+}

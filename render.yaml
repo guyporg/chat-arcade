@@ -1,0 +1,10 @@
+# Render reads this file when you create a Blueprint from the repository.
+services:
+  - type: web
+    name: chat-arcade
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
