@@ -18,9 +18,9 @@ async function rpc(method, params = {}) {
 
 const call = (name, args) => rpc('tools/call', { name, arguments: args });
 
-test('lists exactly the two tools, and links the widget to its page', async () => {
+test('lists the tools, and links the widget to its page', async () => {
   const { tools } = await rpc('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ['get_game_widget', 'search_games']);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ['get_chess_position', 'get_game_widget', 'play_chess_move', 'search_games', 'sync_chess_match']);
   const { resourceUri } = tools.find(({ name }) => name === 'get_game_widget')._meta.ui;
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
