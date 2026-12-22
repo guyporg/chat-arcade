@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Arcade test</title>
+<!-- A small stand-in for a chat app. scripts/preview.js fills in the data. -->
+<style>
+  :root { color-scheme: light; --bg: #fff; --ink: #202422; --soft: #626b66; --line: #d5dad7; }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #202422; --ink: #eceeed; --soft: #a3aca7; --line: #434a46; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--ink); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; max-width: 724px; margin: 0 auto 12px; }
+  nav button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  nav button:focus-visible, summary:focus-visible { outline: 2px solid #2f7f68; outline-offset: 2px; }
+  #frame { max-width: 724px; margin: 0 auto; }
+  #frame.phone { max-width: 351px; }
+  iframe { display: block; width: 100%; height: 120px; border: 1px solid var(--line); border-radius: 12px; }
+  #frame.fullscreen iframe { position: fixed; inset: 0; z-index: 1; height: 100% !important; border: 0; border-radius: 0; }
+  details { max-width: 724px; margin: 12px auto 0; color: var(--soft); }
+  summary { cursor: pointer; }
+  pre { margin: 8px 0 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+</style>
+</head>
+<body>
+<nav aria-label="Test controls">
+  <button id="theme">Dark theme</button>
+  <button id="width">Phone width</button>
+  <button id="reload" title="Closes the widget and opens it again, keeping its saved state">Reopen widget</button>
+</nav>
+<div id="frame"></div>
+<details><summary>Messages from the widget</summary><pre id="log"></pre></details>
+<script>
+const preview = "PREVIEW_DATA";
+const $ = (id) => document.getElementById(id);
+const context = { theme: 'light', displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'], platform: 'web' };
+// The strict policy that chat apps apply when a widget asks for no outside access.
+const policy = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'";
+let iframe;
+let viewState = null;
+
+const send = (message) => iframe.contentWindow.postMessage({ jsonrpc: '2.0', ...message }, '*');
+const log = (method, detail) => {
+  $('log').textContent += `${method} ${detail === undefined ? '' : JSON.stringify(detail)}\n`;
+};
+
+function setMode(mode) {
+  context.displayMode = mode;
+  $('frame').classList.toggle('fullscreen', mode === 'fullscreen');
+}
+
+const requests = {
+  'ui/initialize': () => ({
+    protocolVersion: '2026-01-26',
+    hostInfo: { name: 'chat-arcade-test-host', version: '0.1.0' },
+    hostCapabilities: { updateModelContext: { text: {} }, viewState: { maxBytes: 65536 } },
+    hostContext: { ...context, viewState },
+  }),
+  'ui/set-view-state': ({ state }) => { viewState = state; return {}; },
+  'ui/update-model-context': () => ({}),
+  'ui/request-display-mode': ({ mode }) => { setMode(mode); return { mode }; },
+};
+
+const notifications = {
+  'ui/notifications/initialized': () => {
+    send({ method: 'ui/notifications/tool-input', params: { arguments: preview.args } });
+    send({ method: 'ui/notifications/tool-result', params: preview.result });
+  },
+  'ui/notifications/size-changed': ({ height }) => { if (height) iframe.style.height = `${height + 2}px`; },
+};
+
+addEventListener('message', ({ source, data }) => {
+  if (source !== iframe?.contentWindow || data?.jsonrpc !== '2.0' || !data.method) return;
+  log(data.method, data.params);
+  if (data.id === undefined) return notifications[data.method]?.(data.params ?? {});
+  const handle = requests[data.method];
+  if (handle) send({ id: data.id, result: handle(data.params ?? {}) });
+  else send({ id: data.id, error: { code: -32601, message: 'Method not found' } });
+});
+
+function openWidget() {
+  setMode('inline');
+  iframe = document.createElement('iframe');
+  iframe.title = preview.result.structuredContent.title;
+  iframe.setAttribute('sandbox', 'allow-scripts');
+  iframe.srcdoc = preview.html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`);
+  $('frame').replaceChildren(iframe);
+}
+
+$('theme').addEventListener('click', () => {
+  context.theme = context.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = context.theme;
+  $('theme').textContent = context.theme === 'dark' ? 'Light theme' : 'Dark theme';
+  send({ method: 'ui/notifications/host-context-changed', params: { theme: context.theme } });
+});
+$('width').addEventListener('click', () => {
+  const phone = $('frame').classList.toggle('phone');
+  $('width').textContent = phone ? 'Desktop width' : 'Phone width';
+});
+$('reload').addEventListener('click', openWidget);
+openWidget();
+</script>
+</body>
+</html>
