@@ -25,6 +25,9 @@ test('lists the tools, and links the widget to its page', async () => {
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
   assert.match(contents[0].text, /Arcade\.register\('solitaire'/);
+  assert.match(resourceUri, /widget-[0-9a-f]{10}\.html$/, 'the address changes with the page');
+  const old = await rpc('resources/read', { uri: 'ui://chat-arcade/widget.html' });
+  assert.equal(old.contents[0].text, contents[0].text, 'older addresses still work');
 });
 
 test('search finds games by word and lists all when empty', async () => {
