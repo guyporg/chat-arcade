@@ -69,14 +69,15 @@ address in a browser before you play if the chat app reports a timeout.
 
 Then ask: "Let's play solitaire."
 
-After you deploy a change, refresh or reconnect the server in the chat app, because apps can cache the widget.
+After you deploy a change, refresh the server in the chat app and start a new chat. The widget's address changes with
+every new version, so a refreshed app never shows an old page.
 
 ## How it works
 
 ```
 "Let's play solitaire"
   -> the model calls get_game_widget({ game_id: "solitaire" })
-  -> the chat app loads ui://chat-arcade/widget.html in a sandboxed frame
+  -> the chat app loads ui://chat-arcade/widget-<version>.html in a sandboxed frame
   -> the frame receives the game id and starts that game
 ```
 
