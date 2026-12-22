@@ -51,7 +51,7 @@ Arcade.register('pairs', {
     }
 
     function render() {
-      for (const { button, found, thing, place, ...card } of cards) {
+      for (const { button, found, thing, place } of cards) {
         const up = found || peeking || open.some((other) => other.button === button);
         button.classList.toggle('down', !up);
         button.classList.toggle('good', found);

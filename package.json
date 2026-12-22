@@ -12,15 +12,27 @@
     "dev": "node --watch scripts/serve.js",
     "start": "node scripts/serve.js",
     "stdio": "node scripts/stdio.js",
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "preview": "node scripts/preview.js",
-    "inline": "node scripts/inline.js"
+    "inline": "node scripts/inline.js",
+    "lint": "eslint .",
+    "test:browser": "node --test browser/games.js",
+    "check": "npm run lint && npm test && npm run test:browser",
+    "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.3.1",
     "zod": "^4.2.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.3.1"
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "2.3.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "playwright": "^1.66.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/guyporg/chat-arcade.git"
   }
 }

@@ -13,7 +13,7 @@ if (game.needsChat) throw new Error(`${game.title} plays against the chat, so it
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 // Inside a chat the page belongs to the host, so the table colour goes on a wrapper instead of the body.
 const shell = read('widget/shell.css').replace(/^body \{/m, '.arcade { border-radius: 12px;');
-const css = [shell, ...game.styles.map((file) => read(`games/${id}/${file}`))].join('\n');
+const css = [shell, read('widget/kit.css'), ...game.styles.map((file) => read(`games/${id}/${file}`))].join('\n');
 const frame = `
 const root = document.documentElement;
 const $ = (name) => document.getElementById(name);
@@ -23,20 +23,14 @@ theme();
 dark.addEventListener('change', theme);
 window.Arcade = { register(id, game) {
   const view = game.mount($('stage'), {
-    addButton(label, onClick) {
-      const button = document.createElement('button');
-      button.type = 'button'; button.className = 'button'; button.textContent = label; button.onclick = onClick;
-      $('actions').append(button);
-      return button;
-    },
     setStatus(text) { $('status').textContent = text; },
-    save() {}, load() { return null; }, tellAssistant() {},
+    inChat: false, save() {}, load() { return null; }, tellAssistant() {},
   });
   const layout = () => view.layout({ width: $('stage').clientWidth, height: null });
   layout();
   addEventListener('resize', layout);
 } };`;
-let js = [frame, ...game.scripts.map((file) => read(`games/${id}/${file}`))].map((code) => `{${code}}`).join('\n');
+let js = [frame, read('widget/kit.js'), ...game.scripts.map((file) => read(`games/${id}/${file}`))].map((code) => `{${code}}`).join('\n');
 let style = css;
 
 // Smaller output when esbuild happens to be available.
@@ -49,7 +43,7 @@ for (const place of [import.meta.url, '/opt/npm-tools/node_modules/index.js']) {
   } catch {}
 }
 process.stdout.write(`<style>${style}</style>
-<div class="arcade"><header class="bar"><h2 id="title">${game.title}</h2><span id="status" role="status"></span><div id="actions"></div></header>
+<div class="arcade"><header class="unseen"><h2 id="title">${game.title}</h2><span id="status" role="status"></span></header>
 <main id="stage"></main></div>
 <script>${js}</script>
 `);

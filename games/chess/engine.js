@@ -192,7 +192,7 @@ globalThis.ChessEngine = (() => {
       seen.set(key, (seen.get(key) ?? 0) + 1);
       return seen.get(key);
     };
-    let repeats = count();
+    count();
     let legal = legalMoves(position);
     let result = null;
     for (const text of moves) {
@@ -200,7 +200,7 @@ globalThis.ChessEngine = (() => {
       if (!move) return null;
       san.push(toSan(position, move, legal));
       position = apply(position, move);
-      repeats = count();
+      const repeats = count();
       legal = legalMoves(position);
       if (!legal.length) result = inCheck(position) ? { winner: other(position.turn), reason: 'checkmate' } : { winner: null, reason: 'stalemate' };
       else if (hasTooFewPieces(position.board)) result = { winner: null, reason: 'too few pieces to win' };

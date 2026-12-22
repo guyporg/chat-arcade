@@ -1,10 +1,13 @@
-# Render reads this file when you create a Blueprint from the repository.
+# Render reads this file when you create a Blueprint from the repository, and again after every change on main.
 services:
   - type: web
     name: chat-arcade
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm install
+    buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /
+    autoDeployTrigger: checksPass # deploy main only after the checks on GitHub pass
+    previews:
+      generation: automatic # a temporary server for every pull request

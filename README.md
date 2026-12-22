@@ -1,5 +1,7 @@
 # Chat Arcade
 
+[![CI](https://github.com/guyporg/chat-arcade/actions/workflows/ci.yml/badge.svg)](https://github.com/guyporg/chat-arcade/actions/workflows/ci.yml)
+
 Play games inside your AI chat. Chat Arcade is a remote MCP server that uses the open
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard, so one codebase works in
 Claude, ChatGPT and other chat apps that support it.
@@ -40,18 +42,34 @@ npm run dev
 - Game on its own: http://localhost:3000/play/solitaire
 - MCP endpoint: http://localhost:3000/mcp
 
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | Finds mistakes in the code |
+| `npm test` | Tests the rules, the tools and the server |
+| `npm run test:browser` | Opens every game on four screen sizes. Run `npx playwright install chromium` once first |
+| `npm run check` | All of the above |
+| `npm run smoke -- URL` | Checks a running server from the outside |
+
+## How a change goes live
+
+1. Push a branch and open a pull request.
+2. GitHub runs the checks, and keeps a picture of every game under **Artifacts**.
+3. Render starts a temporary server for the pull request, and links it there. Play at `/play/pairs`, or connect a chat app
+   to its `/mcp`. It goes away when the pull request is closed.
+4. Merge. When the checks pass on `main`, Render deploys, and GitHub checks the live server.
+
 ## Test inside a chat
 
-Open this repo with Claude and say "let's play solitaire" or "test my change". The skill in
-`.claude/skills/test-arcade` explains the steps. To do it by hand:
+To try a game in a small stand-in for a chat app:
 
 ```sh
 npm run setup
 npm run preview -- solitaire
 ```
 
-Then open `preview/solitaire.html`. It plays the game in a small stand-in for a chat app, with controls for
-theme, phone width and reopening the widget.
+Then open `preview/solitaire.html`. It has controls for theme, phone width and reopening the widget.
 
 ## Deploy to Vercel
 
@@ -112,7 +130,8 @@ src/control.js    Lets the assistant do things in an open game
 src/games.js      Finds games and bundles them into one page
 widget/           Shared frame: theme, saving, full screen, chat connection
 games/<id>/       Rules (engine.js), screen (game.js), styles, details (game.json), own tools (server.js)
-scripts/          Local server, stdio server, setup and preview
+scripts/          Local server, stdio server, setup, preview and smoke test
+browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
 

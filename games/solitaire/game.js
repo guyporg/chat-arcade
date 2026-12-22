@@ -18,7 +18,7 @@ Arcade.register('solitaire', {
     const saved = arcade.load();
     let state = engine.isValid(saved) ? saved : engine.deal();
     arcade.save(state); // so reopening before the first move keeps the same deal
-    let history = [];
+    const history = [];
     let size = { w: 70, h: 98, gap: 8, spread: 1, height: 400 };
     let finishing = null;
     let drag = null;

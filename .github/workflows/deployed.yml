@@ -1,0 +1,25 @@
+# Render reports each deploy to GitHub, for production and for the preview of a pull request.
+# This checks that the deployed server really answers. GitHub runs it only once it is on main.
+name: Deployed
+
+on: deployment_status
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Check the deployed server
+    if: github.event.deployment_status.state == 'success' && github.event.deployment_status.environment_url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.deployment.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: node scripts/smoke.js "$URL"
+        env:
+          URL: ${{ github.event.deployment_status.environment_url }}
