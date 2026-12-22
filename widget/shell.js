@@ -80,8 +80,10 @@ window.Arcade = (() => {
     $('stage').replaceChildren(note);
   }
 
-  function open(id) {
-    if (id === currentId) return; // the host sends the id with both the input and the result
+  /** Opens a game. The details come from get_game_widget, and the game gets them too. */
+  function open(details) {
+    const id = details.game_id;
+    if (id === currentId) return; // a host may send the result twice
     if (!Object.hasOwn(games, id)) return showNote('This game is not available.');
     const game = games[id];
     currentId = id;
@@ -112,7 +114,7 @@ window.Arcade = (() => {
         if (result.isError) throw new Error(result.content?.[0]?.text ?? 'The tool failed.');
         return result.structuredContent;
       },
-    });
+    }, details);
     addFullscreenButton();
     applyContext(bridge?.context);
   }
@@ -134,7 +136,7 @@ window.Arcade = (() => {
       window.addEventListener('resize', layout);
       prefersDark.addEventListener('change', () => applyContext(bridge?.context));
       applyContext();
-      if (!embedded) return open(location.pathname.split('/').pop());
+      if (!embedded) return open({ game_id: location.pathname.split('/').pop() });
       bridge = window.createBridge({ onGame: open, onError: showNote, onContext: applyContext });
       bridge.connect().then(reportSize, () => showNote('Could not connect to the chat.'));
     },

@@ -21,10 +21,9 @@ window.createBridge = function createBridge({ onGame, onError, onContext }) {
     });
 
   const handlers = {
-    'ui/notifications/tool-input': ({ arguments: args }) => args?.game_id && onGame(args.game_id),
     'ui/notifications/tool-result': (result) => {
       if (result.isError) onError(result.content?.[0]?.text ?? 'This game could not be opened.');
-      else if (result.structuredContent?.game_id) onGame(result.structuredContent.game_id);
+      else if (result.structuredContent?.game_id) onGame(result.structuredContent);
     },
     'ui/notifications/host-context-changed': (changes) => {
       Object.assign(bridge.context, changes);
