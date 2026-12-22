@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../games/chess/engine.js';
 import endpoint from '../api/mcp.js';
+import { gameServers } from '../src/games.js';
 
 const engine = globalThis.ChessEngine;
 
@@ -61,32 +62,60 @@ async function call(name, args) {
   return JSON.parse(body.startsWith('{') ? body : body.split('\n').find((row) => row.startsWith('data: {')).slice(6)).result;
 }
 
-test('passes moves between the board and the assistant', async () => {
-  const match_id = 'testmatch1';
-  const sync = (moves) => call('sync_chess_match', { match_id, user: 'w', moves });
-  const play = (move) => call('play_chess_move', { match_id, move });
+const { limits } = gameServers.get('chess');
+const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+const sync = (match_id, moves, { round = 0, user = 'w' } = {}) =>
+  call('sync_chess_match', { match_id, round, user, moves }).then(({ structuredContent }) => structuredContent);
+const wait = (match_id) => call('wait_for_chess_move', { match_id }).then(({ content }) => content[0].text);
+const play = (match_id, move, bubble) => call('play_chess_move', { match_id, move, bubble }).then(({ content }) => content[0].text);
 
-  assert.ok((await play('e5')).isError, 'unknown match');
-  await sync([]);
-  assert.ok((await play('e5')).isError, "the user's turn");
-  assert.deepEqual((await sync(['e2e4'])).structuredContent.moves, ['e2e4']);
+test('the assistant stays at the board for a whole game', async () => {
+  const { structuredContent, content } = await call('get_game_widget', { game_id: 'chess' });
+  const id = structuredContent.match_id;
+  assert.match(content[0].text, new RegExp(`${id}.*wait_for_chess_move`, 's'));
 
-  const wrong = await play('Ke4');
-  assert.ok(wrong.isError);
-  assert.match(wrong.content[0].text, /legal moves: .*Nf6/);
+  const first = wait(id); // starts before the board is there
+  await pause(30);
+  assert.equal((await sync(id, [])).listening, true);
+  await sync(id, ['f2f3']);
+  assert.match(await first, /The user played f3\..*Your legal moves: .*e5/s);
 
-  const seen = await call('get_chess_position', { match_id });
-  assert.match(seen.content[0].text, /1\. e4/);
-  assert.match(seen.content[0].text, /It is your turn/);
+  assert.match(await play(id, 'Ke4'), /not a legal move/);
+  const second = play(id, 'e5', 'Bold start!');
+  await pause(30);
+  const news = await sync(id, ['f2f3']);
+  assert.deepEqual([news.moves, news.bubble, news.listening], [['f2f3', 'e7e5'], 'Bold start!', true]);
+  assert.deepEqual((await sync(id, ['d2d4'])).moves, ['f2f3', 'e7e5'], 'an old board cannot rewrite the game');
+  await sync(id, ['f2f3', 'e7e5', 'g2g4']);
+  assert.match(await second, /The user played g4\./);
+  assert.match(await play(id, 'Qh4', 'Checkmate. Good game!'), /The game is over\. You won by checkmate/);
 
-  assert.ok(!(await play('e5')).isError);
-  assert.deepEqual((await sync(['e2e4'])).structuredContent.moves, ['e2e4', 'e7e5'], 'the board receives the reply');
-  assert.ok((await play('Nf6')).isError, 'only one move per turn');
-  assert.deepEqual((await sync(['d2d4'])).structuredContent.moves, ['e2e4', 'e7e5'], 'an old board cannot rewrite the game');
-  assert.ok((await call('sync_chess_match', { match_id: 'testmatch2', user: 'w', moves: ['e2e5'] })).isError);
+  const third = wait(id); // a new game, and the user now plays Black
+  await pause(30);
+  await sync(id, [], { round: 1, user: 'b' });
+  assert.match(await third, /A new game\. You start\..*You play White/s);
 });
 
-test('a board can restore its game after a server restart', async () => {
-  await call('sync_chess_match', { match_id: 'testmatch3', user: 'b', moves: ['e2e4', 'e7e5'] });
-  assert.ok(!(await call('play_chess_move', { match_id: 'testmatch3', move: 'Nf3' })).isError);
+test('the assistant leaves when the user is away, and the board knows it', async () => {
+  const saved = { ...limits };
+  try {
+    Object.assign(limits, { hold: 40, connect: 60, away: 100 });
+    const id = 'testmatchaway';
+    assert.match(await wait(id), /still thinking/);
+    Object.assign(limits, { hold: 1000 });
+    assert.match(await wait(id), /has not appeared/);
+    await sync(id, []);
+    assert.match(await wait(id), /has not moved for a while/);
+    assert.equal((await sync(id, [])).listening, false);
+  } finally {
+    Object.assign(limits, saved);
+  }
+});
+
+test('a board restores its game after a server restart', async () => {
+  const early = play('testmatchnew', 'e5'); // the server does not know this match yet
+  await pause(30);
+  await sync('testmatchnew', ['e2e4', 'e7e5', 'g1f3'], { round: 2 });
+  assert.match(await early, /The user played Nf3/);
+  assert.ok((await call('sync_chess_match', { match_id: 'testmatchbad', round: 0, user: 'w', moves: ['e2e5'] })).isError);
 });
