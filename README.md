@@ -15,9 +15,9 @@ Claude, ChatGPT and other chat apps that support it.
 | --- | --- | --- |
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
-| `play_chess_move` | `match_id`, `move` | The assistant plays its chess move. |
-| `get_chess_position` | `match_id` | The assistant looks at the board. |
-| `sync_chess_match` | `match_id`, `user`, `moves` | Used by the board only, to exchange moves. |
+| `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
+| `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
+| `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
 
@@ -81,15 +81,17 @@ every new version, so a refreshed app never shows an old page.
   -> the frame receives the game id and starts that game
 ```
 
-Solitaire runs entirely in the frame. Chess needs the assistant, so moves travel through the server:
+Solitaire runs entirely in the frame. In chess, the assistant stays at the board, so a whole game fits in one chat turn:
 
 ```
-The user moves on the board
-  -> the board saves the move with sync_chess_match
-  -> the board sends a chat message: "I played e4. Your turn as Black ..."
-  -> the assistant picks a move and calls play_chess_move, which checks that it is legal
-  -> the board, which asks the server every 1.5 seconds, shows the move
+get_game_widget opens the board, and the assistant calls wait_for_chess_move
+  -> the user moves, and the board sends the move with sync_chess_match
+  -> the waiting call returns the move and the position
+  -> the assistant calls play_chess_move, which plays, shows a bubble and waits for the next move
 ```
+
+No chat messages are sent, so there is nothing to approve for each move. If the user is away for ten minutes, the
+assistant leaves. The board then shows a **Call the chat** button, which does send one message.
 
 Chess games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
 game again. This needs one running server, such as a Render service. On Vercel, requests can reach different
@@ -129,7 +131,8 @@ test-host/        Stand-in chat app for previews
      mount(stage, arcade) {
        // Draw inside `stage`. Available: arcade.addButton(label, onClick), arcade.setStatus(text),
        // arcade.save(state), arcade.load(), arcade.tellAssistant(text). For games that play with the chat:
-       // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args)
+       // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args). A third argument of mount
+       // holds the details from get_game_widget.
        return { layout({ width, height }) { /* height is null unless full screen */ } };
      },
    });
@@ -137,8 +140,8 @@ test-host/        Stand-in chat app for previews
 
 3. Start every style rule with your own class, such as `.my-game`, because all games share one page.
 
-4. If the assistant takes part, add `games/my-game/server.js` that exports `register(server)` and registers the
-   game's tools. See `games/chess/server.js`.
+4. If the assistant takes part, add `games/my-game/server.js` that exports `register(server)`, which adds the
+   game's tools, and `open()`, which returns details for the widget and instructions for the assistant. See `games/chess/server.js`.
 
 Search and the widget pick the game up by themselves. All games ship in one page, which is simplest
 while there are few. Once that page passes about 500 KB, load each game on demand instead.
