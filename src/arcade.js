@@ -1,0 +1,95 @@
+// The MCP server: two tools and one UI resource.
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { z } from 'zod';
+import { findGame, games, searchGames, summary, widgetHtml } from './games.js';
+
+const WIDGET_URI = 'ui://chat-arcade/widget.html';
+const WIDGET_MIME = 'text/html;profile=mcp-app';
+
+const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+const gameSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  description: z.string(),
+  tags: z.array(z.string()),
+  players: z.string(),
+});
+
+export function createServer() {
+  const server = new McpServer(
+    { name: 'chat-arcade', title: 'Chat Arcade', version: '0.1.0' },
+    {
+      instructions:
+        'Chat Arcade shows playable games inside the conversation. If the user names a game, call get_game_widget with its id. ' +
+        'If they are browsing or you are unsure of the id, call search_games first.',
+    },
+  );
+
+  server.registerTool(
+    'search_games',
+    {
+      title: 'Search games',
+      description: 'Find games the user can play inside this chat. Leave query empty to list every game. Returns ids for get_game_widget.',
+      inputSchema: z.object({
+        query: z.string().max(100).optional().describe('Words to look for, such as "cards" or "puzzle". Omit to list all games.'),
+      }),
+      outputSchema: z.object({ games: z.array(gameSchema) }),
+      annotations,
+    },
+    async ({ query }) => {
+      const found = searchGames(query).map(summary);
+      const text = found.length
+        ? found.map((game) => `${game.title} (id: ${game.id}): ${game.description}`).join('\n')
+        : `No game matches "${query}". Available games: ${games.map((game) => game.title).join(', ')}.`;
+      return { content: [{ type: 'text', text }], structuredContent: { games: found } };
+    },
+  );
+
+  server.registerTool(
+    'get_game_widget',
+    {
+      title: 'Play a game',
+      description: 'Open a playable game inside the chat. Use when the user wants to play. The user plays in the widget; no further calls are needed.',
+      inputSchema: z.object({ game_id: z.string().max(100).describe('Game id from search_games, such as "solitaire".') }),
+      outputSchema: z.object({ game_id: z.string(), title: z.string() }),
+      annotations,
+      _meta: {
+        ui: { resourceUri: WIDGET_URI },
+        'ui/resourceUri': WIDGET_URI, // older hosts look for this flat key
+      },
+    },
+    async ({ game_id }) => {
+      const game = findGame(game_id);
+      if (!game) {
+        const ids = games.map(({ id }) => id).join(', ');
+        return { isError: true, content: [{ type: 'text', text: `There is no game "${game_id}". Available ids: ${ids}.` }] };
+      }
+      return {
+        content: [{ type: 'text', text: `${game.title} is open in the chat and the user can play it now. How to play: ${game.howToPlay}` }],
+        structuredContent: { game_id: game.id, title: game.title },
+      };
+    },
+  );
+
+  const uiMeta = {
+    ui: {
+      csp: { connectDomains: [], resourceDomains: [] }, // the page is self-contained
+      prefersBorder: true,
+      availableDisplayModes: ['inline', 'fullscreen'],
+    },
+  };
+  server.registerResource(
+    'Game widget',
+    WIDGET_URI,
+    { description: 'The page that runs the games.', mimeType: WIDGET_MIME, _meta: uiMeta },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: WIDGET_MIME, text: widgetHtml, _meta: uiMeta }] }),
+  );
+
+  return server;
+}
+
+// Stateless: each request gets a fresh server, so it suits serverless hosting.
+const handler = createMcpHandler(createServer, { onerror: (error) => console.error(error) });
+
+export const handleMcp = (request) => handler.fetch(request);
