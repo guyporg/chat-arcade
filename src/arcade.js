@@ -1,9 +1,12 @@
 // The MCP server: two shared tools, one UI resource, and any tools that a game adds.
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { createHash } from 'node:crypto';
+import { createMcpHandler, McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { findGame, games, gameServers, searchGames, summary, widgetHtml } from './games.js';
 
-const WIDGET_URI = 'ui://chat-arcade/widget.html';
+// Chat apps cache the page by its address, so the address changes whenever the page does.
+const WIDGET_VERSION = createHash('sha256').update(widgetHtml).digest('hex').slice(0, 10);
+const WIDGET_URI = `ui://chat-arcade/widget-${WIDGET_VERSION}.html`;
 const WIDGET_MIME = 'text/html;profile=mcp-app';
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -82,12 +85,11 @@ export function createServer() {
       availableDisplayModes: ['inline', 'fullscreen'],
     },
   };
-  server.registerResource(
-    'Game widget',
-    WIDGET_URI,
-    { description: 'The page that runs the games.', mimeType: WIDGET_MIME, _meta: uiMeta },
-    async (uri) => ({ contents: [{ uri: uri.href, mimeType: WIDGET_MIME, text: widgetHtml, _meta: uiMeta }] }),
-  );
+  const about = { description: 'The page that runs the games.', mimeType: WIDGET_MIME, _meta: uiMeta };
+  const readWidget = async (uri) => ({ contents: [{ uri: uri.href, mimeType: WIDGET_MIME, text: widgetHtml, _meta: uiMeta }] });
+  server.registerResource('Game widget', WIDGET_URI, about, readWidget);
+  // A chat that still knows an older address gets the current page.
+  server.registerResource('Game widget, any version', new ResourceTemplate('ui://chat-arcade/{page}', { list: undefined }), about, readWidget);
 
   return server;
 }
