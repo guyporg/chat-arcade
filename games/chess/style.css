@@ -1,0 +1,31 @@
+.chess { --light: #f1f3ec; --dark: #93b3a4; --select: #e0b84c; margin: 8px auto 12px; }
+:root[data-theme="dark"] .chess { --light: #cdd8d0; --dark: #64897a; }
+.chess .board { position: relative; display: grid; grid-template-columns: repeat(8, var(--s)); border-radius: 6px; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.chess .square { position: relative; width: var(--s); height: var(--s); padding: 0; border: 0; border-radius: 0; background: var(--light); touch-action: none; }
+.chess .square.dark { background: var(--dark); }
+.chess .square.own { cursor: grab; }
+.chess .square.last { box-shadow: inset 0 0 0 100px rgb(224 184 76 / .38); }
+.chess .square.selected { box-shadow: inset 0 0 0 100px rgb(224 184 76 / .75); }
+.chess .square.check { box-shadow: inset 0 0 0 100px rgb(194 47 61 / .6); }
+.chess .square.target { cursor: pointer; }
+.chess .square.target::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: rgb(29 42 37 / .42); }
+.chess .square.target.capture::after { inset: 5%; background: none; border: calc(var(--s) * .08) solid rgb(29 42 37 / .42); }
+.chess .square:focus-visible { outline: 3px solid #1d5c49; outline-offset: -3px; z-index: 1; }
+.chess .label { position: absolute; font-size: 11px; line-height: 1; font-weight: 600; color: #1d2a25; opacity: .72; pointer-events: none; }
+.chess .label.file { right: 3px; bottom: 2px; }
+.chess .label.rank { left: 3px; top: 3px; }
+.chess .piece { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; stroke: #1d2a25; stroke-width: 1.6; stroke-linejoin: round; }
+.chess .piece.white { fill: #fffefa; }
+.chess .piece.black { fill: #27352f; }
+.chess .piece .line { fill: none; stroke-linecap: round; }
+.chess .piece .mark { stroke: none; fill: #1d2a25; }
+.chess .piece.black .line { stroke: #dfe7e1; }
+.chess .piece.black .mark { fill: #dfe7e1; }
+.chess .square.dragging { z-index: 5; }
+.chess .promotion { position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; grid-auto-flow: column; gap: 6px; background: color-mix(in srgb, var(--table) 80%, transparent); }
+.chess .promotion button { position: relative; width: var(--s); height: var(--s); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--light); cursor: pointer; }
+.chess .promotion button:hover { background: var(--select); }
+.chess .info { display: flex; align-items: center; gap: 10px; min-height: 44px; padding-top: 8px; }
+.chess .info p { margin: 0; flex: 1; min-width: 0; }
+.chess .info strong { font-weight: 650; }
+.chess .info span { color: var(--ink-soft); }
