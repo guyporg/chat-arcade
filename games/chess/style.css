@@ -1,4 +1,4 @@
-.chess { margin: 8px auto 12px; }
+.chess { margin: 4px auto 12px; }
 .chess .board { position: relative; display: grid; grid-template-columns: repeat(8, var(--s)); border-radius: 4px; overflow: hidden; user-select: none; -webkit-user-select: none; }
 .chess .square { position: relative; width: var(--s); height: var(--s); padding: 0; border: 0; border-radius: 0; background: var(--board-light); touch-action: none; }
 .chess .square.dark { background: var(--board-dark); }
@@ -21,26 +21,30 @@
 .chess .promotion { position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; grid-auto-flow: column; gap: 6px; background: color-mix(in srgb, var(--table) 80%, transparent); }
 .chess .promotion button { position: relative; width: var(--s); height: var(--s); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--board-light); cursor: pointer; }
 .chess .promotion button:hover { background: var(--highlight); }
-.chess .info { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 12px; padding: 6px 14px; border-radius: 12px; background: var(--slot); }
+.chess .info { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 10px; padding: 6px 14px; border-radius: 12px; background: var(--slot); }
 .chess .info.mine { background: color-mix(in srgb, var(--highlight) 32%, var(--table)); }
 .chess .info p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin: 0; flex: 1; min-width: 0; font-size: 14px; }
 .chess .info strong { font-size: 17px; font-weight: 600; }
 .chess .info span { color: var(--ink-soft); }
 .chess .info.mine span { color: var(--ink); }
-.chess .chat { display: flex; align-items: flex-end; gap: 12px; height: 100px; margin-bottom: 12px; }
-.chess .says { flex: 1; min-width: 0; }
-.chess .name { margin: 0 0 4px 2px; font-size: 13px; line-height: 18px; color: var(--ink-soft); }
-.chess .name strong { font-size: 15px; font-weight: 600; color: var(--ink); }
-.chess .face { position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--board-dark); }
+.chess .chat { display: flex; align-items: center; gap: 12px; height: 72px; margin-bottom: 8px; }
+.chess .who { flex: none; font-size: 12px; line-height: 16px; text-align: center; color: var(--ink-soft); }
+.chess .face { position: relative; display: block; width: 44px; height: 44px; margin-bottom: 2px; border-radius: 50%; background: var(--board-dark); }
 .chess .face .piece { inset: 5px; width: 34px; height: 34px; }
-.chess .bubble { width: fit-content; max-width: 100%; margin: 0; padding: 8px 14px; border: 1px solid var(--highlight); border-radius: 16px 16px 16px 4px; background: color-mix(in srgb, var(--highlight) 18%, var(--table)); color: var(--ink); font-size: 16px; line-height: 20px; overflow-wrap: anywhere; }
-.chess .bubble.long { font-size: 14px; line-height: 18px; }
-.chess .bubble.quiet { padding-inline: 2px; border-color: transparent; background: none; color: var(--ink-soft); font-size: 15px; }
+.chess .bubble { width: fit-content; min-width: 0; margin: 0; padding: 8px 14px; border: 1px solid var(--highlight); border-radius: 4px 16px 16px 16px; background: color-mix(in srgb, var(--highlight) 18%, var(--table)); color: var(--ink); font-size: 16px; line-height: 20px; overflow-wrap: anywhere; }
+.chess .bubble.long { padding-block: 5px; font-size: 14px; line-height: 17px; }
+.chess .bubble.quiet { padding-inline: 0; border-color: transparent; background: none; color: var(--ink-soft); }
 .chess .bubble.thinking { display: flex; gap: 5px; padding-block: 14px; }
-.chess.wide { display: grid; grid-template: "board chat" 1fr "board info" auto / auto 240px; column-gap: 16px; }
-.chess.wide .board { grid-area: board; }
-.chess.wide .chat { grid-area: chat; align-items: flex-start; height: auto; }
-.chess.wide .info { grid-area: info; }
+.chess .moves { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 14px; margin: 0; padding: 10px 14px 0; overflow-y: auto; list-style: none; font-size: 14px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.chess .moves[hidden] { display: none; }
+.chess .moves li { display: flex; gap: 6px; }
+.chess .moves span:first-child { color: var(--ink-soft); }
+.chess.wide { display: grid; grid-template: "board chat" auto "board moves" 1fr "board info" auto / auto minmax(0, 1fr); column-gap: 16px; }
+.chess.wide .board { grid-area: board; align-self: start; }
+.chess.wide .chat { grid-area: chat; align-items: flex-start; height: auto; min-height: 72px; }
+.chess.wide .info { grid-area: info; margin-top: 8px; }
+.chess.wide .moves { grid-area: moves; flex-flow: column nowrap; min-height: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.chess.wide .moves li { display: grid; grid-template-columns: 28px 1fr 1fr; flex: none; }
 .chess .bubble i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); opacity: .3; animation: chess-dot 1.2s infinite; }
 .chess .bubble i:nth-child(2) { animation-delay: .2s; }
 .chess .bubble i:nth-child(3) { animation-delay: .4s; }

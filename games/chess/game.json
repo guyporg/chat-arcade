@@ -5,6 +5,11 @@
   "players": "1 against the chat",
   "howToPlay": "You are the user's opponent. Call wait_for_chess_move, then play_chess_move after each move by the user.",
   "needsChat": true,
+  "actions": {
+    "new_game": "Start a new game with the same sides",
+    "play_white": "Start a new game in which the user plays White",
+    "play_black": "Start a new game in which the user plays Black"
+  },
   "scripts": ["engine.js", "pieces.js", "game.js"],
   "styles": ["style.css"]
 }

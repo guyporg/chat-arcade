@@ -4,6 +4,11 @@
   "tags": ["cards", "card game", "klondike", "patience", "classic", "single player", "relaxing"],
   "players": "1",
   "howToPlay": "Tap a card to send it to its best spot, or drag it. Tap the deck to draw. Build columns down in alternating colours, and suits up from ace to king.",
+  "actions": {
+    "undo": "Take back the last move",
+    "new_game": "Deal a new game",
+    "finish": "Finish by itself, once all cards are face up"
+  },
   "scripts": ["engine.js", "game.js"],
   "styles": ["style.css"]
 }

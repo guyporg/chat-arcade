@@ -1,4 +1,4 @@
-.solitaire { position: relative; margin: 8px 12px 12px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.solitaire { position: relative; margin: 6px 12px 12px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .solitaire .slot, .solitaire .card {
   position: absolute; left: 0; top: 0;
   width: var(--w); height: var(--h);
@@ -46,3 +46,4 @@
   .solitaire .card { transition: none; }
   .solitaire .card.no > * { animation: none; }
 }
+.solitaire .finish { position: absolute; left: 50%; bottom: 0; z-index: 1500; translate: -50% 0; min-height: 44px; padding: 0 20px; font-size: 15px; }

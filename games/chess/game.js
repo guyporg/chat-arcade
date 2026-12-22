@@ -30,13 +30,12 @@ Arcade.register('chess', {
     const root = document.createElement('div');
     root.className = 'chess';
     root.innerHTML = 
-      '<div class="chat"><span class="face"></span><div class="says"><div class="name"><strong>Chat</strong> <span></span></div>' +
-      '<p class="bubble" dir="auto" aria-live="polite"></p></div></div>' +
-      '<div class="board"></div><div class="info"><p aria-live="polite"></p></div>';
+      '<div class="chat"><div class="who"><span class="face"></span>Chat</div><p class="bubble" dir="auto" aria-live="polite"></p></div>' +
+      '<div class="board"></div><div class="info"><p aria-live="polite"></p></div><ol class="moves" aria-label="Moves"></ol>';
     stage.append(root);
     const board = root.querySelector('.board');
     const face = root.querySelector('.face');
-    const side = root.querySelector('.name span');
+    const moveList = root.querySelector('.moves');
     const bubble = root.querySelector('.bubble');
     const info = root.querySelector('.info p');
     const again = document.createElement('button');
@@ -52,8 +51,6 @@ Arcade.register('chess', {
       board.append(element);
       return element;
     });
-    const sideButton = arcade.addButton('', () => start(engine.other(match.user)));
-    arcade.addButton('New game', () => start(match.user));
 
     // ---- Drawing --------------------------------------------------------
     /** The board square shown at a place on the screen, counted from the top left. */
@@ -91,10 +88,23 @@ Arcade.register('chess', {
           (piece ? drawPiece(piece) : '');
       });
       face.innerHTML = drawPiece(match.user === 'w' ? 'k' : 'K');
-      side.textContent = `plays ${SIDES[engine.other(match.user)]}`;
       arcade.setStatus(`You play ${SIDES[match.user]}`);
-      sideButton.textContent = `Play as ${SIDES[engine.other(match.user)]}`;
+      renderMoves();
       renderInfo();
+    }
+
+    function renderMoves() {
+      const { san } = game;
+      moveList.replaceChildren(...Array.from({ length: Math.ceil(san.length / 2) }, (_, i) => {
+        const item = document.createElement('li');
+        for (const text of [`${i + 1}.`, san[i * 2], san[i * 2 + 1] ?? '']) {
+          const part = document.createElement('span');
+          part.textContent = text;
+          item.append(part);
+        }
+        return item;
+      }));
+      moveList.scrollTop = moveList.scrollHeight;
     }
 
     function renderInfo() {
@@ -293,19 +303,38 @@ Arcade.register('chess', {
     keepInTouch(true);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) keepInTouch(true); });
 
+    /** Starts a new game for the assistant, once the server knows about it. */
+    async function restart(user) {
+      start(user);
+      await sync().catch(() => {});
+      return `A new game has started. The user plays ${SIDES[user]}. Now call wait_for_chess_move with match ${id}.`;
+    }
+
     return {
+      actions: {
+        new_game: () => restart(match.user),
+        play_white: () => restart('w'),
+        play_black: () => restart('b'),
+      },
       layout({ width, height }) {
-        // On a phone held sideways, the messages go beside the board. Otherwise they go above and below it.
-        const wide = !!height && height < 440 && width > height * 1.4;
-        const room = wide ? height - 16 : Math.min(width - 24, height ? height - 188 : 400);
+        // With enough width, the chat and the moves go beside the board. Otherwise they go above and below it.
+        const full = !!height;
+        const wide = full ? width >= 520 && width > height * 1.1 : width >= 664;
+        const panel = Math.round(full ? Math.min(340, Math.max(200, width * 0.3)) : 240);
+        const room = wide
+          ? Math.min(width - 32 - panel, full ? height - 16 : 400)
+          : Math.min(width - 16, full ? height - 158 : 400);
         const size = Math.floor(Math.max(200, room) / 8);
-        const total = size * 8 + (wide ? 256 : 0);
+        const total = size * 8 + (wide ? 16 + panel : 0);
         root.classList.toggle('wide', wide);
         root.style.setProperty('--s', `${size}px`);
         root.style.width = `${total}px`;
-        // In full screen, the game sits in the middle.
-        root.style.marginTop = height ? `${Math.max(0, Math.floor((height - root.offsetHeight) / 2))}px` : '';
-        return total;
+        root.style.height = wide ? `${size * 8}px` : '';
+        // On a tall screen, the moves fill the space that is left under the board.
+        const left = full && !wide ? height - size * 8 - 158 : 0;
+        moveList.hidden = !wide && left < 48;
+        moveList.style.maxHeight = wide || !left ? '' : `${left}px`;
+        moveList.scrollTop = moveList.scrollHeight;
       },
     };
   },

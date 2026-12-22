@@ -15,7 +15,7 @@ const SECOND = 1000;
 /** How long things may take, in milliseconds. Tests shorten these. */
 export const limits = {
   hold: 50 * SECOND, // one waiting tool call, for apps that stop a call after a minute
-  holdClaude: 200 * SECOND, // Claude stops a call after 240 seconds
+  holdClaude: 60 * SECOND, // short enough that a request in the chat, such as a new game, is soon heard
   connect: 25 * SECOND, // for the board to appear
   away: 10 * 60 * SECOND, // for the user to move
   rematch: 2 * 60 * SECOND, // for a new game after the last one ended
@@ -115,8 +115,7 @@ async function waitAtBoard(match, ctx) {
 }
 
 /** Called when the game is opened. The id links this board to the assistant. */
-export function open() {
-  const match_id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => (n % 36).toString(36)).join('');
+export function open(match_id) {
   getMatch(match_id).heardAt = Date.now();
   return {
     data: { match_id },

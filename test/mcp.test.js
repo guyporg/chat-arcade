@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import endpoint from '../api/mcp.js';
+import { limits } from '../src/control.js';
 
 async function rpc(method, params = {}) {
   const response = await endpoint.fetch(
@@ -20,7 +21,7 @@ const call = (name, args) => rpc('tools/call', { name, arguments: args });
 
 test('lists the tools, and links the widget to its page', async () => {
   const { tools } = await rpc('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ['get_game_widget', 'play_chess_move', 'search_games', 'sync_chess_match', 'wait_for_chess_move']);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ['control_game', 'get_game_widget', 'play_chess_move', 'search_games', 'sync_chess_match', 'sync_game', 'wait_for_chess_move']);
   const { resourceUri } = tools.find(({ name }) => name === 'get_game_widget')._meta.ui;
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
@@ -45,4 +46,27 @@ test('get_game_widget opens a known game and explains an unknown one', async () 
   const bad = await call('get_game_widget', { game_id: 'nope' });
   assert.ok(bad.isError);
   assert.match(bad.content[0].text, /solitaire/);
+});
+
+test('the assistant controls an open game, and hears how it went', async () => {
+  const { structuredContent, content } = await call('get_game_widget', { game_id: 'solitaire' });
+  const { session_id } = structuredContent;
+  assert.match(content[0].text, new RegExp(`control_game.*${session_id}.*undo`, 's'));
+  const sync = (done = []) => call('sync_game', { session_id, done }).then((result) => result.structuredContent.actions);
+  assert.deepEqual(await sync(), []);
+
+  const undo = call('control_game', { session_id, action: 'undo' });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  const [request] = await sync();
+  assert.equal(request.action, 'undo');
+  assert.deepEqual(await sync([{ id: request.id, ok: false, text: 'There is no move to undo.' }]), []);
+  const answer = await undo;
+  assert.ok(answer.isError);
+  assert.match(answer.content[0].text, /no move to undo/);
+
+  const saved = limits.answer;
+  limits.answer = 30;
+  assert.match((await call('control_game', { session_id, action: 'new_game' })).content[0].text, /did not answer/);
+  limits.answer = saved;
+  assert.deepEqual(await sync(), [], 'a request that ran out of time is not done later');
 });

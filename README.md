@@ -15,8 +15,10 @@ Claude, ChatGPT and other chat apps that support it.
 | --- | --- | --- |
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
+| `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
 | `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
+| `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
@@ -100,8 +102,9 @@ instances, so chess would need shared storage there.
 ```
 api/mcp.js        Vercel entry point
 src/arcade.js     The shared tools and the widget resource
+src/control.js    Lets the assistant do things in an open game
 src/games.js      Finds games and bundles them into one page
-widget/           Shared frame: title bar, theme, saving, full screen, chat connection
+widget/           Shared frame: theme, saving, full screen, chat connection
 games/<id>/       Rules (engine.js), screen (game.js), styles, details (game.json), own tools (server.js)
 scripts/          Local server, stdio server, setup and preview
 test-host/        Stand-in chat app for previews
@@ -113,7 +116,8 @@ All games share one look, set at the top of `widget/shell.css`. The background, 
 app, light or dark, through the standard MCP Apps style variables. Apps that send none get the built-in colours. Boards,
 pieces and cards keep the same colours everywhere. Change a value there and every game changes.
 
-New games ask the chat app to open in full screen. Buttons that a game adds go in the menu at the top right.
+New games ask the chat app to open in full screen. Games have no title or menu: the user asks the assistant, which calls
+`control_game`. The page checks for such requests every few seconds.
 
 ## Add a game
 
@@ -126,6 +130,7 @@ New games ask the chat app to open in full screen. Buttons that a game adds go i
      "tags": ["puzzle"],
      "players": "1",
      "howToPlay": "One or two sentences.",
+     "actions": { "new_game": "Start a new game" },
      "scripts": ["game.js"],
      "styles": ["style.css"]
    }
@@ -137,17 +142,19 @@ New games ask the chat app to open in full screen. Buttons that a game adds go i
    Arcade.register('my-game', {
      title: 'My Game',
      mount(stage, arcade) {
-       // Draw inside `stage`. Available: arcade.addButton(label, onClick), arcade.setStatus(text),
+       // Draw inside `stage`. Available: arcade.setStatus(text), for screen readers,
        // arcade.save(state), arcade.load(), arcade.tellAssistant(text). For games that play with the chat:
        // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args). A third argument of mount
        // holds the details from get_game_widget.
-       return { layout({ width, height }) { /* height is null unless full screen. Return the game's width in pixels. */ } };
+       return { layout({ width, height }) { /* height is null unless full screen */ },
+                // What the assistant can do. Each returns a sentence, or throws an Error that says why not.
+                actions: { async new_game() { return 'A new game has started.'; } } };
      },
    });
    ```
 
 3. Start every style rule with your own class, such as `.my-game`, because all games share one page. Take every
-   colour from the variables at the top of `widget/shell.css`, and keep to `--width` when not in full screen, so all games look the same.
+   colour from the variables at the top of `widget/shell.css`, so all games look the same.
 
 4. If the assistant takes part, add `games/my-game/server.js` that exports `register(server)`, which adds the
    game's tools, and `open()`, which returns details for the widget and instructions for the assistant. See `games/chess/server.js`.

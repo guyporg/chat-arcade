@@ -1,4 +1,4 @@
-// The frame around every game: title bar, theme, size, saving and fullscreen.
+// The frame around every game: theme, size, saving and fullscreen.
 window.Arcade = (() => {
   const games = {};
   const $ = (id) => document.getElementById(id);
@@ -8,7 +8,6 @@ window.Arcade = (() => {
   let current = null;
   let currentId = null;
   let bridge = null;
-  let fullscreenButton = null;
   const hostFonts = document.createElement('style');
 
   const isFullscreen = () => bridge?.context.displayMode === 'fullscreen';
@@ -30,10 +29,6 @@ window.Arcade = (() => {
     root.dataset.mode = context.displayMode ?? 'inline';
     const inset = context.safeAreaInsets;
     if (inset) document.body.style.padding = `${inset.top}px ${inset.right}px ${inset.bottom}px ${inset.left}px`;
-    if (fullscreenButton) {
-      fullscreenButton.hidden = !context.availableDisplayModes?.includes('fullscreen');
-      fullscreenButton.textContent = isFullscreen() ? 'Exit full screen' : 'Full screen';
-    }
     layout();
   }
 
@@ -41,9 +36,10 @@ window.Arcade = (() => {
   function layout() {
     if (!current) return;
     const stage = $('stage');
-    const height = isFullscreen() ? window.innerHeight - stage.getBoundingClientRect().top : null;
-    const width = current.layout({ width: stage.clientWidth, height });
-    if (width) root.style.setProperty('--width', `${width}px`); // lines the title bar up with the game
+    const top = stage.getBoundingClientRect().top + parseFloat(getComputedStyle(stage).paddingTop);
+    const bottom = parseFloat(getComputedStyle(document.body).paddingBottom);
+    const height = isFullscreen() ? window.innerHeight - top - bottom : null;
+    current.layout({ width: stage.clientWidth, height });
   }
 
   function saveState(id, state) {
@@ -64,29 +60,6 @@ window.Arcade = (() => {
     }
   }
 
-  /** Adds an item to the menu. Pass { visible: true } for a button that belongs next to it, such as a rare shortcut. */
-  function addButton(label, onClick, { visible = false } = {}) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = visible ? 'button primary' : 'button';
-    button.textContent = label;
-    button.addEventListener('click', () => {
-      openMenu(false);
-      onClick();
-    });
-    $(visible ? 'actions' : 'menu').append(button);
-    return button;
-  }
-
-  function openMenu(open) {
-    if ($('menu').hidden === !open) return;
-    const inside = $('menu').contains(document.activeElement);
-    $('menu').hidden = !open;
-    $('menu-button').setAttribute('aria-expanded', String(open));
-    if (open) $('menu').querySelector('button:not([hidden], :disabled)')?.focus({ focusVisible: false });
-    else if (inside) $('menu-button').focus({ focusVisible: false });
-  }
-
   function setDisplayMode(mode) {
     return bridge.request('ui/request-display-mode', { mode }).then((result) => {
       bridge.context.displayMode = result.mode;
@@ -94,9 +67,54 @@ window.Arcade = (() => {
     }, () => {}); // the chat app may refuse
   }
 
-  function addFullscreenButton() {
-    fullscreenButton = addButton('', () => setDisplayMode(isFullscreen() ? 'inline' : 'fullscreen'));
-    fullscreenButton.hidden = true;
+  /** Does something that the assistant asked for, and resolves to a sentence about it. Throws if it cannot. */
+  async function act(action) {
+    if (action === 'full_screen' || action === 'exit_full_screen') {
+      const full = action === 'full_screen';
+      if (isFullscreen() !== full) await setDisplayMode(full ? 'fullscreen' : 'inline');
+      if (isFullscreen() !== full) throw new Error('The chat app did not allow it.');
+      return full ? 'The game is in full screen.' : 'The game is back in the chat.';
+    }
+    const actions = current?.actions ?? {};
+    if (!Object.hasOwn(actions, action)) throw new Error('This game cannot do that.');
+    return actions[action]();
+  }
+
+  /** Asks the server every few seconds whether the assistant wants something, and less often in a quiet game. */
+  function listen(session_id) {
+    const handled = new Set();
+    let done = [];
+    let usedAt = Date.now();
+    document.addEventListener('pointerdown', () => { usedAt = Date.now(); });
+    const check = async () => {
+      let busy = false;
+      if (!document.hidden) {
+        const sent = done;
+        try {
+          const { actions } = await callTool('sync_game', { session_id, done: sent });
+          done = done.filter((report) => !sent.includes(report));
+          for (const { id, action } of actions) {
+            if (handled.has(id)) continue;
+            handled.add(id);
+            usedAt = Date.now();
+            busy = true;
+            await act(action).then(
+              (text) => done.push({ id, ok: true, text }),
+              (error) => done.push({ id, ok: false, text: error.message }),
+            );
+          }
+        } catch {} // the server may be asleep: try again
+      }
+      setTimeout(check, busy ? 0 : Date.now() - usedAt > 10 * 60000 ? 10000 : 2500);
+    };
+    check();
+  }
+
+  /** Calls a tool on this game's server and resolves to its structured result. */
+  async function callTool(name, args) {
+    const result = await bridge.request('tools/call', { name, arguments: args }, 20000);
+    if (result.isError) throw new Error(result.content?.[0]?.text ?? 'The tool failed.');
+    return result.structuredContent;
   }
 
   /** A new game starts in full screen. One that is reopened, as when scrolling back in a chat, stays in its place. */
@@ -129,13 +147,9 @@ window.Arcade = (() => {
     currentId = id;
     $('title').textContent = game.title;
     $('status').textContent = '';
-    $('actions').replaceChildren();
-    $('menu').replaceChildren();
-    $('menu-button').hidden = false;
     const isNew = !bridge?.context.viewState; // mounting saves a state, so look first
     $('stage').replaceChildren();
     current = game.mount($('stage'), {
-      addButton,
       setStatus: (text) => { $('status').textContent = text; },
       save: (state) => saveState(id, state),
       load: () => loadState(id),
@@ -151,16 +165,11 @@ window.Arcade = (() => {
           Resolves to false if the chat refused it. The chat may still ask the user first. */
       sendMessage: (text) =>
         bridge.request('ui/message', { role: 'user', content: [{ type: 'text', text }] }).then((result) => !result?.isError, () => false),
-      /** Calls a tool on this game's server and resolves to its structured result. */
-      callTool: async (name, args) => {
-        const result = await bridge.request('tools/call', { name, arguments: args }, 20000);
-        if (result.isError) throw new Error(result.content?.[0]?.text ?? 'The tool failed.');
-        return result.structuredContent;
-      },
+      callTool,
     }, details);
-    addFullscreenButton();
     applyContext(bridge?.context);
     if (isNew) startInFullscreen();
+    if (embedded && details.session_id) listen(details.session_id);
   }
 
   function reportSize() {
@@ -178,9 +187,6 @@ window.Arcade = (() => {
     register: (id, game) => { games[id] = game; },
     start() {
       window.addEventListener('resize', layout);
-      $('menu-button').addEventListener('click', () => openMenu($('menu').hidden));
-      document.addEventListener('pointerdown', ({ target }) => { if (!target.closest('#menu, #menu-button')) openMenu(false); });
-      document.addEventListener('keydown', ({ key }) => { if (key === 'Escape') openMenu(false); });
       prefersDark.addEventListener('change', () => applyContext(bridge?.context));
       applyContext();
       if (!embedded) return open({ game_id: location.pathname.split('/').pop() });

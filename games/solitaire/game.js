@@ -19,7 +19,7 @@ Arcade.register('solitaire', {
     let state = engine.isValid(saved) ? saved : engine.deal();
     arcade.save(state); // so reopening before the first move keeps the same deal
     let history = [];
-    let size = { w: 70, h: 98, gap: 8, height: 400 };
+    let size = { w: 70, h: 98, gap: 8, spread: 1, height: 400 };
     let finishing = null;
     let drag = null;
     let ignoreClick = false;
@@ -61,9 +61,13 @@ Arcade.register('solitaire', {
     win.innerHTML = '<p></p><button type="button" class="button primary">New game</button>';
     win.querySelector('button').addEventListener('click', newGame);
 
-    const finishButton = arcade.addButton('Finish', finish, { visible: true });
-    const undoButton = arcade.addButton('Undo', undo);
-    arcade.addButton('New game', newGame);
+    // Appears under the cards once every card is face up.
+    const finishButton = document.createElement('button');
+    finishButton.type = 'button';
+    finishButton.className = 'button primary finish';
+    finishButton.textContent = 'Finish the game';
+    finishButton.addEventListener('click', finish);
+    table.append(finishButton);
 
     // ---- Drawing --------------------------------------------------------
     const columnX = (i) => i * (size.w + size.gap);
@@ -74,7 +78,7 @@ Arcade.register('solitaire', {
       const steps = [...down.map(() => 0.13), ...up.map(() => 0.3)].slice(0, -1);
       const wanted = steps.reduce((sum, step) => sum + step, 0) * size.h;
       const room = size.height - tableauY() - size.h;
-      const scale = size.h * Math.min(1, wanted ? room / wanted : 1);
+      const scale = size.h * Math.min(size.spread, wanted ? room / wanted : 1);
       let y = tableauY();
       return [y, ...steps.map((step) => (y += step * scale))];
     }
@@ -123,7 +127,6 @@ Arcade.register('solitaire', {
       arcade.setStatus(`${state.moves} ${state.moves === 1 ? 'move' : 'moves'}`);
       stockSlot.disabled = !state.stock.length && !state.waste.length;
       stockSlot.setAttribute('aria-label', state.stock.length ? `Draw a card, ${state.stock.length} left` : 'Turn the deck over');
-      undoButton.disabled = !history.length || !!finishing;
       finishButton.hidden = !engine.canFinish(state) || !!finishing;
       win.hidden = !won;
       win.querySelector('p').textContent = `You won in ${state.moves} moves`;
@@ -240,23 +243,40 @@ Arcade.register('solitaire', {
     });
 
     return {
+      actions: {
+        async undo() {
+          if (finishing) throw new Error('The game is finishing by itself.');
+          if (!history.length) throw new Error('There is no move to undo.');
+          undo();
+          return `The last move was undone. The game is at ${state.moves} moves.`;
+        },
+        async new_game() {
+          newGame();
+          return 'A new game was dealt. Undo brings the old one back.';
+        },
+        async finish() {
+          if (!engine.canFinish(state)) throw new Error('Not yet: some cards are still face down or in the deck.');
+          if (!finishing) finish();
+          return 'The game is finishing by itself.';
+        },
+      },
       layout({ width, height }) {
-        const inner = Math.min(width - 24, height ? Infinity : 400); // the same width as every game
+        const inner = height ? width - 16 : Math.min(width - 16, 600);
         const gap = Math.max(4, Math.min(12, inner * 0.015));
         const byWidth = (inner - 6 * gap) / 7;
-        const byHeight = height ? (height - 20 - gap * 1.5) / 3.9 / 1.4 : 76;
+        const byHeight = height ? (height - 20 - gap * 1.5) / 3.9 / 1.4 : Infinity;
         const w = Math.floor(Math.max(30, Math.min(byWidth, byHeight)));
         const h = Math.round(w * 1.4);
-        size = { w, h, gap, height: Math.round(height ? Math.min(height - 20, h * 6.6) : Math.max(inner, h * 3.9 + gap * 1.5)) };
-        // In full screen, the game sits in the middle.
-        table.style.marginTop = height ? `${Math.max(8, Math.floor((height - size.height) / 2))}px` : '';
+        const tableHeight = Math.round(height ? height - 20 : h * 4.2 + gap * 1.5);
+        // On a tall screen, cards in a column show more of themselves.
+        const spread = Math.min(1.45, Math.max(1, (tableHeight / h - 2.2) / 4));
+        size = { w, h, gap, spread, height: tableHeight };
         table.style.width = `${7 * w + 6 * gap}px`;
         table.style.marginInline = 'auto';
         table.classList.add('still'); // do not animate a resize
         render();
         void table.offsetWidth;
         table.classList.remove('still');
-        return 7 * w + 6 * gap;
       },
     };
   },
