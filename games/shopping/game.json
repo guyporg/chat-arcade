@@ -1,0 +1,28 @@
+{
+  "title": "Shopping List",
+  "description": "Remember a shopping list, then find the items in the shop.",
+  "tags": [
+    "list",
+    "groceries",
+    "everyday",
+    "memory",
+    "brain",
+    "seniors",
+    "older people",
+    "relaxing"
+  ],
+  "players": "1",
+  "howToPlay": "Read the list for as long as you like, then pick the items from memory.",
+  "actions": {
+    "new_game": "Start a new round",
+    "easier": "Go down one level",
+    "harder": "Go up one level",
+    "show_list": "Show the list again"
+  },
+  "scripts": [
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
+}

@@ -1,0 +1,17 @@
+.sudoku .board { display: grid; grid-template-columns: repeat(var(--n), var(--cell)); width: max-content; margin: 0 auto; border: 2px solid var(--card-ink); border-radius: 6px; overflow: hidden; }
+.sudoku .cell { width: var(--cell); height: var(--cell); margin: 0; padding: 0; border: 0 solid #9aa7b0; border-width: 0 1px 1px 0; border-radius: 0; background: var(--card); color: #1d5bb0; font: 500 calc(var(--cell) * .58)/1 var(--font); cursor: pointer; }
+.sudoku .cell.right { border-right: 2px solid var(--card-ink); }
+.sudoku .cell.low { border-bottom: 2px solid var(--card-ink); }
+.sudoku .cell.given { color: var(--card-ink); font-weight: 600; }
+.sudoku .cell.near { background: #eef3f8; }
+.sudoku .cell.same { background: #cfe1f7; }
+.sudoku .cell.chosen { background: var(--highlight); }
+.sudoku .cell.clash { background: #f9d8cb; }
+.sudoku .pad { display: grid; grid-template-columns: repeat(var(--keys), 1fr); align-content: start; gap: 8px; margin-top: 12px; }
+.sudoku .pad .button { min-height: 48px; padding: 0; font-size: 22px; font-weight: 500; }
+.sudoku .pad .button:last-child { font-size: 15px; }
+.sudoku.beside .area { display: flex; justify-content: center; gap: 24px; }
+.sudoku.beside .board { margin: 0; }
+.sudoku.beside .pad { width: 192px; margin: 0; }
+.sudoku.beside .pad .button { min-height: 56px; }
+:root[data-theme="dark"] .sudoku .board { border-color: var(--ink-soft); }

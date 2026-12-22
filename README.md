@@ -1,5 +1,7 @@
 # Chat Arcade
 
+[![CI](https://github.com/guyporg/chat-arcade/actions/workflows/ci.yml/badge.svg)](https://github.com/guyporg/chat-arcade/actions/workflows/ci.yml)
+
 Play games inside your AI chat. Chat Arcade is a remote MCP server that uses the open
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard, so one codebase works in
 Claude, ChatGPT and other chat apps that support it.
@@ -8,6 +10,10 @@ Claude, ChatGPT and other chat apps that support it.
 
 - **Solitaire:** classic Klondike for one player.
 - **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
+- **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
+  plays for empty seats.
+- **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
+  pictures and no time limits. They start easy and grow with the player.
 
 ## Tools
 
@@ -19,6 +25,8 @@ Claude, ChatGPT and other chat apps that support it.
 | `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
+| `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
+| `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
 | `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
@@ -34,18 +42,34 @@ npm run dev
 - Game on its own: http://localhost:3000/play/solitaire
 - MCP endpoint: http://localhost:3000/mcp
 
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `npm run lint` | Finds mistakes in the code |
+| `npm test` | Tests the rules, the tools and the server |
+| `npm run test:browser` | Opens every game on four screen sizes. Run `npx playwright install chromium` once first |
+| `npm run check` | All of the above |
+| `npm run smoke -- URL` | Checks a running server from the outside |
+
+## How a change goes live
+
+1. Push a branch and open a pull request.
+2. GitHub runs the checks, and keeps a picture of every game under **Artifacts**.
+3. Render starts a temporary server for the pull request, and links it there. Play at `/play/pairs`, or connect a chat app
+   to its `/mcp`. It goes away when the pull request is closed.
+4. Merge. When the checks pass on `main`, Render deploys, and GitHub checks the live server.
+
 ## Test inside a chat
 
-Open this repo with Claude and say "let's play solitaire" or "test my change". The skill in
-`.claude/skills/test-arcade` explains the steps. To do it by hand:
+To try a game in a small stand-in for a chat app:
 
 ```sh
 npm run setup
 npm run preview -- solitaire
 ```
 
-Then open `preview/solitaire.html`. It plays the game in a small stand-in for a chat app, with controls for
-theme, phone width and reopening the widget.
+Then open `preview/solitaire.html`. It has controls for theme, phone width and reopening the widget.
 
 ## Deploy to Vercel
 
@@ -106,9 +130,17 @@ src/control.js    Lets the assistant do things in an open game
 src/games.js      Finds games and bundles them into one page
 widget/           Shared frame: theme, saving, full screen, chat connection
 games/<id>/       Rules (engine.js), screen (game.js), styles, details (game.json), own tools (server.js)
-scripts/          Local server, stdio server, setup and preview
+scripts/          Local server, stdio server, setup, preview and smoke test
+browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
+
+## Bridge with sub-agents
+
+`get_game_widget` returns a ready prompt for West, North and East. An assistant that can start sub-agents starts three,
+and each one calls `play_bridge` for its own seat, so it is told only what that seat may know. An assistant that cannot
+plays all three seats itself. If nobody sits down within a minute, or a player is silent for 75 seconds, the computer
+plays for that seat, so the game never stops. When North or South declares, the user plays both hands.
 
 ## Theme
 

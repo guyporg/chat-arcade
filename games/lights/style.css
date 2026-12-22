@@ -1,0 +1,8 @@
+.lights .pad { width: var(--size); height: var(--size); margin: 0; padding: 0; border: 0; border-radius: 24px; color: #fff; font: calc(var(--size) * .36)/1 var(--font); cursor: pointer; transition: filter .12s, transform .12s; }
+.lights .pad0 { background: #2b67b1; }
+.lights .pad1 { background: #b8590f; }
+.lights .pad2 { background: #2f7a4a; }
+.lights .pad3 { background: #7a489c; }
+.lights.quiet .pad { filter: brightness(.62); cursor: default; }
+.lights .pad.on, .lights.quiet .pad.on { filter: brightness(1.35); transform: scale(1.03); box-shadow: 0 0 0 6px var(--ink); }
+@media (prefers-reduced-motion: reduce) { .lights .pad { transition: none; } .lights .pad.on, .lights.quiet .pad.on { transform: none; } }

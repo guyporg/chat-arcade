@@ -1,0 +1,14 @@
+{
+  "title": "Bridge",
+  "description": "Contract bridge for four. The user plays South, and the chat brings the three other players.",
+  "tags": ["cards", "card game", "bridge", "memory", "seniors", "older people", "classic", "partners", "against the assistant", "four players"],
+  "players": "1 with 3 from the chat",
+  "howToPlay": "Bid, then take tricks with your partner North.",
+  "needsChat": true,
+  "actions": {
+    "hint": "Show the user a sensible call or card",
+    "new_deal": "Throw this deal in and deal new cards"
+  },
+  "scripts": ["engine.js", "table.js", "game.js"],
+  "styles": ["style.css"]
+}

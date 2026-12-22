@@ -21,7 +21,7 @@ const call = (name, args) => rpc('tools/call', { name, arguments: args });
 
 test('lists the tools, and links the widget to its page', async () => {
   const { tools } = await rpc('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ['control_game', 'get_game_widget', 'play_chess_move', 'search_games', 'sync_chess_match', 'sync_game', 'wait_for_chess_move']);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ['control_game', 'get_game_widget', 'play_bridge', 'play_chess_move', 'search_games', 'sync_bridge', 'sync_chess_match', 'sync_game', 'wait_for_chess_move']);
   const { resourceUri } = tools.find(({ name }) => name === 'get_game_widget')._meta.ui;
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
@@ -69,4 +69,11 @@ test('the assistant controls an open game, and hears how it went', async () => {
   assert.match((await call('control_game', { session_id, action: 'new_game' })).content[0].text, /did not answer/);
   limits.answer = saved;
   assert.deepEqual(await sync(), [], 'a request that ran out of time is not done later');
+});
+
+test('search finds the memory games, and every game opens', async () => {
+  const { structuredContent } = await call('search_games', { query: 'memory' });
+  const ids = structuredContent.games.map(({ id }) => id).sort();
+  assert.deepEqual(ids, ['bridge', 'lights', 'missing', 'pairs', 'shopping', 'sudoku']);
+  for (const id of ids) assert.equal((await call('get_game_widget', { game_id: id })).structuredContent.game_id, id);
 });

@@ -58,6 +58,8 @@ const requests = {
   }),
   'ui/set-view-state': ({ state }) => { viewState = state; return {}; },
   'ui/update-model-context': () => ({}),
+  // The browser tests connect this to a real server.
+  'tools/call': (params) => window.callServer?.(params) ?? { isError: true, content: [{ type: 'text', text: 'This preview has no server.' }] },
   'ui/request-display-mode': ({ mode }) => { setMode(mode); return { mode }; },
 };
 
@@ -74,7 +76,7 @@ addEventListener('message', ({ source, data }) => {
   log(data.method, data.params);
   if (data.id === undefined) return notifications[data.method]?.(data.params ?? {});
   const handle = requests[data.method];
-  if (handle) send({ id: data.id, result: handle(data.params ?? {}) });
+  if (handle) Promise.resolve(handle(data.params ?? {})).then((result) => send({ id: data.id, result }));
   else send({ id: data.id, error: { code: -32601, message: 'Method not found' } });
 });
 

@@ -1,0 +1,27 @@
+{
+  "title": "What's Missing?",
+  "description": "Look at the things on the table. One disappears: which one?",
+  "tags": [
+    "objects",
+    "observation",
+    "attention",
+    "memory",
+    "brain",
+    "seniors",
+    "older people",
+    "relaxing"
+  ],
+  "players": "1",
+  "howToPlay": "Look for as long as you like, then say which thing is gone.",
+  "actions": {
+    "new_game": "Start a new round",
+    "easier": "Go down one level",
+    "harder": "Go up one level"
+  },
+  "scripts": [
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
+}

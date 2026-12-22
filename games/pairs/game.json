@@ -1,0 +1,28 @@
+{
+  "title": "Pairs",
+  "description": "Turn over two cards at a time and find the matching pictures.",
+  "tags": [
+    "matching",
+    "cards",
+    "concentration",
+    "memory",
+    "brain",
+    "seniors",
+    "older people",
+    "relaxing"
+  ],
+  "players": "1",
+  "howToPlay": "Tap a card to turn it over, then find its twin. There is no hurry.",
+  "actions": {
+    "new_game": "Start a new round",
+    "easier": "Go down one level",
+    "harder": "Go up one level",
+    "peek": "Show all the cards for a few seconds"
+  },
+  "scripts": [
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
+}
