@@ -50,8 +50,8 @@ Arcade.register('chess', {
       board.append(element);
       return element;
     });
-    arcade.addButton('New game', () => start(match.user));
     const sideButton = arcade.addButton('', () => start(engine.other(match.user)));
+    arcade.addButton('New game', () => start(match.user), { primary: true });
 
     // ---- Drawing --------------------------------------------------------
     /** The board square shown at a place on the screen, counted from the top left. */
@@ -89,6 +89,7 @@ Arcade.register('chess', {
           (piece ? drawPiece(piece) : '');
       });
       face.innerHTML = drawPiece(match.user === 'w' ? 'k' : 'K');
+      arcade.setStatus(`You play ${SIDES[match.user]}`);
       sideButton.textContent = `Play as ${SIDES[engine.other(match.user)]}`;
       renderInfo();
     }
@@ -291,6 +292,7 @@ Arcade.register('chess', {
         const size = Math.floor(Math.max(200, room) / 8);
         root.style.setProperty('--s', `${size}px`);
         root.style.width = `${size * 8}px`;
+        return size * 8;
       },
     };
   },

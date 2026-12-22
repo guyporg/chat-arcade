@@ -107,6 +107,12 @@ scripts/          Local server, stdio server, setup and preview
 test-host/        Stand-in chat app for previews
 ```
 
+## Theme
+
+All games share one look, set at the top of `widget/shell.css`. The background, text, buttons and font follow the chat
+app, light or dark, through the standard MCP Apps style variables. Apps that send none get the built-in colours. Boards,
+pieces and cards keep the same colours everywhere. Change a value there and every game changes.
+
 ## Add a game
 
 1. Create `games/my-game/game.json`. The folder name is the game's id.
@@ -129,16 +135,17 @@ test-host/        Stand-in chat app for previews
    Arcade.register('my-game', {
      title: 'My Game',
      mount(stage, arcade) {
-       // Draw inside `stage`. Available: arcade.addButton(label, onClick), arcade.setStatus(text),
+       // Draw inside `stage`. Available: arcade.addButton(label, onClick, { primary }), arcade.setStatus(text),
        // arcade.save(state), arcade.load(), arcade.tellAssistant(text). For games that play with the chat:
        // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args). A third argument of mount
        // holds the details from get_game_widget.
-       return { layout({ width, height }) { /* height is null unless full screen */ } };
+       return { layout({ width, height }) { /* height is null unless full screen. Return the game's width in pixels. */ } };
      },
    });
    ```
 
-3. Start every style rule with your own class, such as `.my-game`, because all games share one page.
+3. Start every style rule with your own class, such as `.my-game`, because all games share one page. Take every
+   colour from the variables at the top of `widget/shell.css`, and keep to `--width` when not in full screen, so all games look the same.
 
 4. If the assistant takes part, add `games/my-game/server.js` that exports `register(server)`, which adds the
    game's tools, and `open()`, which returns details for the widget and instructions for the assistant. See `games/chess/server.js`.

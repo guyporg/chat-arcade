@@ -9,10 +9,23 @@ window.Arcade = (() => {
   let currentId = null;
   let bridge = null;
   let fullscreenButton = null;
+  const hostFonts = document.createElement('style');
 
   const isFullscreen = () => bridge?.context.displayMode === 'fullscreen';
 
+  /** Takes on the chat app's own colours and font. The names are the standard MCP Apps ones, used in shell.css. */
+  function applyHostStyles({ variables = {}, css } = {}) {
+    for (const [name, value] of Object.entries(variables)) {
+      if (name.startsWith('--') && value) root.style.setProperty(name, value);
+    }
+    if (css?.fonts && css.fonts !== hostFonts.textContent) {
+      hostFonts.textContent = css.fonts;
+      document.head.append(hostFonts);
+    }
+  }
+
   function applyContext(context = {}) {
+    applyHostStyles(context.styles);
     root.dataset.theme = context.theme ?? (prefersDark.matches ? 'dark' : 'light');
     root.dataset.mode = context.displayMode ?? 'inline';
     const inset = context.safeAreaInsets;
@@ -29,7 +42,8 @@ window.Arcade = (() => {
     if (!current) return;
     const stage = $('stage');
     const height = isFullscreen() ? window.innerHeight - stage.getBoundingClientRect().top : null;
-    current.layout({ width: stage.clientWidth, height });
+    const width = current.layout({ width: stage.clientWidth, height });
+    if (width) root.style.setProperty('--width', `${width}px`); // lines the title bar up with the game
   }
 
   function saveState(id, state) {
@@ -50,10 +64,11 @@ window.Arcade = (() => {
     }
   }
 
-  function addButton(label, onClick) {
+  /** Each game has one primary button: New game. */
+  function addButton(label, onClick, { primary = false } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'button';
+    button.className = primary ? 'button primary' : 'button';
     button.textContent = label;
     button.addEventListener('click', onClick);
     $('actions').append(button);

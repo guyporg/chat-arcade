@@ -63,7 +63,7 @@ Arcade.register('solitaire', {
 
     const finishButton = arcade.addButton('Finish', finish);
     const undoButton = arcade.addButton('Undo', undo);
-    arcade.addButton('New game', newGame);
+    arcade.addButton('New game', newGame, { primary: true });
 
     // ---- Drawing --------------------------------------------------------
     const columnX = (i) => i * (size.w + size.gap);
@@ -241,19 +241,20 @@ Arcade.register('solitaire', {
 
     return {
       layout({ width, height }) {
-        const inner = width - 24;
+        const inner = Math.min(width - 24, height ? Infinity : 400); // the same width as every game
         const gap = Math.max(4, Math.min(12, inner * 0.015));
         const byWidth = (inner - 6 * gap) / 7;
         const byHeight = height ? (height - 20 - gap * 1.5) / 3.9 / 1.4 : 76;
         const w = Math.floor(Math.max(30, Math.min(byWidth, byHeight)));
         const h = Math.round(w * 1.4);
-        size = { w, h, gap, height: Math.round(height ? height - 20 : h * 3.9 + gap * 1.5) };
+        size = { w, h, gap, height: Math.round(height ? height - 20 : Math.max(inner, h * 3.9 + gap * 1.5)) };
         table.style.width = `${7 * w + 6 * gap}px`;
         table.style.marginInline = 'auto';
         table.classList.add('still'); // do not animate a resize
         render();
         void table.offsetWidth;
         table.classList.remove('still');
+        return 7 * w + 6 * gap;
       },
     };
   },

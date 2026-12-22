@@ -1,15 +1,15 @@
-// The chess pieces, drawn for this game on a 48 by 48 grid.
+// The chess pieces, drawn for this game on a 45 by 45 grid.
 globalThis.ChessPieces = (() => {
-  const base = '<path d="M11 38.5h26v4.5H11z"/>';
+  const base = '<path d="M11 39.5h23V36l-3-2H14l-3 2z"/>';
   const shapes = {
-    p: `<path d="M17 38.5c0-5 3.5-8 4-14h-3.5v-3h13v3H27c.5 6 4 9 4 14z"/><circle cx="24" cy="15.5" r="6.5"/><path d="M13 38.5h22v4.5H13z"/>`,
-    r: `<path d="M14.5 38.5 16.5 20h15l2 18.5z"/><path d="M12.5 8h6v4h3V8h5v4h3V8h6v9l-3.5 3.5h-16L12.5 17z"/>${base}`,
-    n: `<path d="M15 38.5c0-9 8-11 8-17-3 .5-5 3.5-8 4.5l-4-3.5c1.5-6 5-10 10-12.5L22 5l4.5 3.5C34 10.5 37 18 36 28c-.3 4-1.5 7-1.5 10.5z"/><circle class="mark" cx="21.5" cy="15.5" r="1.5"/>${base}`,
-    b: `<path d="M17 38.5c0-3 2-4.5 2.5-7.5h9c.5 3 2.5 4.5 2.5 7.5z"/><path d="M24 9c6 5 9.5 9.5 9.5 14.5 0 3.5-2 6-4.5 7.5H19c-2.5-1.5-4.5-4-4.5-7.5C14.5 18.5 18 14 24 9z"/><circle cx="24" cy="7" r="2.8"/><path class="line" d="M24 16.5v8M20 20.5h8"/>${base}`,
-    q: `<path d="M13.5 38.5 9 16l8 8.5 2-13.5 5 12 5-12 2 13.5 8-8.5-4.5 22.5z"/><circle cx="9" cy="14" r="2.5"/><circle cx="19" cy="9" r="2.5"/><circle cx="29" cy="9" r="2.5"/><circle cx="39" cy="14" r="2.5"/><path class="line" d="M15 33.5h18"/>${base}`,
-    k: `<path d="M22.5 4h3v3.5H29v3h-3.5V15h-3v-4.5H19v-3h3.5z"/><path d="M15 38.5c0-4.5-5-8-5-14 0-8 10-9.5 14-3 4-6.5 14-5 14 3 0 6-5 9.5-5 14z"/><path class="line" d="M24 22v11M16.5 33.5h15"/>${base}`,
+    p: '<path d="M18.5 19h8c0 6 2 10 4.5 15H14c2.5-5 4.5-9 4.5-15z"/><circle cx="22.5" cy="14" r="5.8"/>',
+    r: '<path d="M13 9h4.5v3.5h3V9h4v3.5h3V9H32v8l-3 2.5.8 14.5H15.2L16 19.5 13 17z"/>',
+    b: '<path d="M22.5 10c5 4 7 7.5 7 11 0 2.8-1.6 4.8-3.5 6l2.5 7h-12l2.5-7c-1.9-1.2-3.5-3.2-3.5-6 0-3.5 2-7 7-11z"/><circle cx="22.5" cy="7.8" r="2.3"/><path class="detail" d="M22.5 15.5v6M19.5 18.5h6"/>',
+    q: '<path d="M9 14l6 8 2.5-12 5 11 5-11L30 22l6-8-5 20H14z"/><circle cx="9" cy="12.5" r="2"/><circle cx="17.5" cy="8.5" r="2"/><circle cx="27.5" cy="8.5" r="2"/><circle cx="36" cy="12.5" r="2"/>',
+    k: '<path d="M22.5 4v9M19 7.5h7"/><path d="M22.5 16c2-4.5 13-4.5 13 2.5 0 5-4 7.5-6 15.5h-14c-2-8-6-10.5-6-15.5 0-7 11-7 13-2.5z"/><path class="detail" d="M22.5 16v13"/>',
+    n: '<path d="M14 34c0-7 8-9 7.5-15-2 1.5-4 3-6.5 3.5-2 .5-3.5 1.5-4.5.5s-1.5-2.5-.5-4c2-3 3.5-7 7-9.5L17 6l4.5 2.5C29 9 33 17 32 34z"/><circle class="detail" cx="18" cy="14" r=".7"/>',
   };
   /** An SVG for a FEN letter: capitals are White. */
   return (piece) =>
-    `<svg class="piece ${piece === piece.toUpperCase() ? 'white' : 'black'}" viewBox="0 0 48 48" aria-hidden="true">${shapes[piece.toLowerCase()]}</svg>`;
+    `<svg class="piece ${piece === piece.toUpperCase() ? 'white' : 'black'}" viewBox="0 0 45 45" aria-hidden="true">${base}${shapes[piece.toLowerCase()]}</svg>`;
 })();
