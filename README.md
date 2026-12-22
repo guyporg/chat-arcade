@@ -4,7 +4,10 @@ Play games inside your AI chat. Chat Arcade is a remote MCP server that uses the
 [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) standard, so one codebase works in
 Claude, ChatGPT and other chat apps that support it.
 
-The first game is Solitaire.
+## Games
+
+- **Solitaire:** classic Klondike for one player.
+- **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
 
 ## Tools
 
@@ -12,6 +15,9 @@ The first game is Solitaire.
 | --- | --- | --- |
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
+| `play_chess_move` | `match_id`, `move` | The assistant plays its chess move. |
+| `get_chess_position` | `match_id` | The assistant looks at the board. |
+| `sync_chess_match` | `match_id`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
 
@@ -74,14 +80,26 @@ After you deploy a change, refresh or reconnect the server in the chat app, beca
   -> the frame receives the game id and starts that game
 ```
 
-The game runs entirely in the frame. The server keeps no data and is not called for each move.
+Solitaire runs entirely in the frame. Chess needs the assistant, so moves travel through the server:
+
+```
+The user moves on the board
+  -> the board saves the move with sync_chess_match
+  -> the board sends a chat message: "I played e4. Your turn as Black ..."
+  -> the assistant picks a move and calls play_chess_move, which checks that it is legal
+  -> the board, which asks the server every 1.5 seconds, shows the move
+```
+
+Chess games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
+game again. This needs one running server, such as a Render service. On Vercel, requests can reach different
+instances, so chess would need shared storage there.
 
 ```
 api/mcp.js        Vercel entry point
-src/arcade.js     The two tools and the widget resource
+src/arcade.js     The shared tools and the widget resource
 src/games.js      Finds games and bundles them into one page
 widget/           Shared frame: title bar, theme, saving, full screen, chat connection
-games/solitaire/  Rules (engine.js), screen (game.js), styles, details (game.json)
+games/<id>/       Rules (engine.js), screen (game.js), styles, details (game.json), own tools (server.js)
 scripts/          Local server, stdio server, setup and preview
 test-host/        Stand-in chat app for previews
 ```
@@ -109,13 +127,17 @@ test-host/        Stand-in chat app for previews
      title: 'My Game',
      mount(stage, arcade) {
        // Draw inside `stage`. Available: arcade.addButton(label, onClick), arcade.setStatus(text),
-       // arcade.save(state), arcade.load(), arcade.tellAssistant(text)
+       // arcade.save(state), arcade.load(), arcade.tellAssistant(text). For games that play with the chat:
+       // arcade.inChat, arcade.sendMessage(text), arcade.callTool(name, args)
        return { layout({ width, height }) { /* height is null unless full screen */ } };
      },
    });
    ```
 
 3. Start every style rule with your own class, such as `.my-game`, because all games share one page.
+
+4. If the assistant takes part, add `games/my-game/server.js` that exports `register(server)` and registers the
+   game's tools. See `games/chess/server.js`.
 
 Search and the widget pick the game up by themselves. All games ship in one page, which is simplest
 while there are few. Once that page passes about 500 KB, load each game on demand instead.
