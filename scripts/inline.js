@@ -8,6 +8,7 @@ import { findGame } from '../src/games.js';
 const id = process.argv[2] ?? 'solitaire';
 const game = findGame(id);
 if (!game) throw new Error(`There is no game "${id}".`);
+if (game.needsChat) throw new Error(`${game.title} plays against the chat, so it needs the MCP server.`);
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 // Inside a chat the page belongs to the host, so the table colour goes on a wrapper instead of the body.
