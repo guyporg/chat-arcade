@@ -86,6 +86,7 @@ window.Arcade = (() => {
     const game = games[id];
     currentId = id;
     $('title').textContent = game.title;
+    $('status').textContent = '';
     $('actions').replaceChildren();
     $('stage').replaceChildren();
     current = game.mount($('stage'), {
@@ -93,11 +94,23 @@ window.Arcade = (() => {
       setStatus: (text) => { $('status').textContent = text; },
       save: (state) => saveState(id, state),
       load: () => loadState(id),
+      /** False when the page is open on its own, with no chat around it. */
+      inChat: embedded,
       /** Tells the assistant something, without sending a chat message. */
       tellAssistant: (text) => {
         if (bridge?.capabilities.updateModelContext) {
           bridge.request('ui/update-model-context', { content: [{ type: 'text', text }] }).catch(() => {});
         }
+      },
+      /** Sends a chat message as the user, so the assistant answers. Only call this after the user does something.
+          Resolves to false if the chat refused it. The chat may still ask the user first. */
+      sendMessage: (text) =>
+        bridge.request('ui/message', { role: 'user', content: [{ type: 'text', text }] }).then((result) => !result?.isError, () => false),
+      /** Calls a tool on this game's server and resolves to its structured result. */
+      callTool: async (name, args) => {
+        const result = await bridge.request('tools/call', { name, arguments: args }, 20000);
+        if (result.isError) throw new Error(result.content?.[0]?.text ?? 'The tool failed.');
+        return result.structuredContent;
       },
     });
     addFullscreenButton();

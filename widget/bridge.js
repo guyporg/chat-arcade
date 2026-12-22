@@ -8,10 +8,15 @@ window.createBridge = function createBridge({ onGame, onError, onContext }) {
 
   const post = (message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   bridge.notify = (method, params = {}) => post({ method, params });
-  bridge.request = (method, params = {}) =>
+  bridge.request = (method, params = {}, timeout = 0) =>
     new Promise((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
+      if (timeout) {
+        setTimeout(() => {
+          if (pending.delete(id)) reject(new Error('No answer'));
+        }, timeout);
+      }
       post({ id, method, params });
     });
 
