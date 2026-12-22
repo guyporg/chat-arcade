@@ -1,7 +1,7 @@
-// The MCP server: two tools and one UI resource.
+// The MCP server: two shared tools, one UI resource, and any tools that a game adds.
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { findGame, games, searchGames, summary, widgetHtml } from './games.js';
+import { findGame, games, gameServers, searchGames, summary, widgetHtml } from './games.js';
 
 const WIDGET_URI = 'ui://chat-arcade/widget.html';
 const WIDGET_MIME = 'text/html;profile=mcp-app';
@@ -22,7 +22,8 @@ export function createServer() {
     {
       instructions:
         'Chat Arcade shows playable games inside the conversation. If the user names a game, call get_game_widget with its id. ' +
-        'If they are browsing or you are unsure of the id, call search_games first.',
+        'If they are browsing or you are unsure of the id, call search_games first. ' +
+        'In chess you are the opponent: each time the user moves, choose your own move and call play_chess_move.',
     },
   );
 
@@ -50,7 +51,7 @@ export function createServer() {
     'get_game_widget',
     {
       title: 'Play a game',
-      description: 'Open a playable game inside the chat. Use when the user wants to play. The user plays in the widget; no further calls are needed.',
+      description: 'Open a playable game inside the chat. Use when the user wants to play. The user plays in the widget, and the result says whether you take part.',
       inputSchema: z.object({ game_id: z.string().max(100).describe('Game id from search_games, such as "solitaire".') }),
       outputSchema: z.object({ game_id: z.string(), title: z.string() }),
       annotations,
@@ -71,6 +72,8 @@ export function createServer() {
       };
     },
   );
+
+  for (const game of gameServers) game.register(server);
 
   const uiMeta = {
     ui: {

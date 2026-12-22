@@ -1,7 +1,7 @@
 // Finds the games on disk and bundles them into one self-contained HTML page.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
 // On some hosts the code is bundled elsewhere, but data files stay in the working directory.
@@ -13,6 +13,14 @@ export const games = readdirSync(join(root, 'games'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && existsSync(join(root, 'games', entry.name, 'game.json')))
   .map((entry) => ({ id: entry.name, ...JSON.parse(read('games', entry.name, 'game.json')) }))
   .sort((a, b) => a.title.localeCompare(b.title));
+
+/** A game may have a server.js that adds its own tools. It exports register(server). */
+export const gameServers = await Promise.all(
+  games
+    .map(({ id }) => join(root, 'games', id, 'server.js'))
+    .filter((path) => existsSync(path))
+    .map((path) => import(pathToFileURL(path).href)),
+);
 
 export const findGame = (id) => games.find((game) => game.id === id);
 
