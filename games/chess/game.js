@@ -1,7 +1,7 @@
-// Draws the chess board, sends the user's moves to the chat and shows the assistant's replies.
+// Draws the chess board, sends the user's moves to the server and shows the assistant's moves and remarks.
 Arcade.register('chess', {
   title: 'Chess',
-  mount(stage, arcade) {
+  mount(stage, arcade, { match_id } = {}) {
     const engine = window.ChessEngine;
     const drawPiece = window.ChessPieces;
     const SIDES = { w: 'White', b: 'Black' };
@@ -9,32 +9,39 @@ Arcade.register('chess', {
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => (n % 36).toString(36)).join('');
-    const newMatch = (user) => ({ id: newId(), user, moves: [] });
+    // One id links this board to the assistant. A new game on the same board is a new round.
+    const id = match_id ?? newId();
     const isValid = (saved) =>
-      typeof saved?.id === 'string' && /^[a-z0-9]{8,32}$/.test(saved.id) && 'wb'.includes(saved.user) && Array.isArray(saved.moves) && !!engine.replay(saved.moves);
+      saved?.id === id && Number.isInteger(saved.round) && 'wb'.includes(saved.user) && Array.isArray(saved.moves) && !!engine.replay(saved.moves);
 
     const saved = arcade.load();
-    let match = isValid(saved) ? saved : newMatch('w');
+    let match = isValid(saved) ? saved : { id, round: 0, user: 'w', moves: [] };
     let game = engine.replay(match.moves);
     let selected = -1;
     let drag = null;
     let ignoreClick = false;
-    let problem = ''; // shown instead of the usual "waiting" text
+    let problem = ''; // shown instead of the usual text
     let poll = 0;
-    let waitingSince = 0;
+    let changedAt = Date.now();
+    let listening = true; // whether the assistant is at the board
+    let remark = { id: 0, text: '' };
 
     // ---- Elements -------------------------------------------------------
     const root = document.createElement('div');
     root.className = 'chess';
-    root.innerHTML = '<div class="board"></div><div class="info"><p aria-live="polite"></p></div>';
+    root.innerHTML = 
+      '<div class="chat"><span class="face"></span><p class="bubble" dir="auto" aria-live="polite"></p></div>' +
+      '<div class="board"></div><div class="info"><p aria-live="polite"></p></div>';
     stage.append(root);
     const board = root.querySelector('.board');
+    const face = root.querySelector('.face');
+    const bubble = root.querySelector('.bubble');
     const info = root.querySelector('.info p');
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'button primary';
-    again.textContent = 'Ask again';
-    again.addEventListener('click', askForMove);
+    again.textContent = 'Call the chat';
+    again.addEventListener('click', callChat);
     root.querySelector('.info').append(again);
 
     const squares = Array.from({ length: 64 }, () => {
@@ -81,6 +88,7 @@ Arcade.register('chess', {
           (place >= 56 ? `<span class="label file">${name[0]}</span>` : '') +
           (piece ? drawPiece(piece) : '');
       });
+      face.innerHTML = drawPiece(match.user === 'w' ? 'k' : 'K');
       sideButton.textContent = `Play as ${SIDES[engine.other(match.user)]}`;
       renderInfo();
     }
@@ -92,9 +100,17 @@ Arcade.register('chess', {
       if (result) text = `<strong>${!result.winner ? 'Draw' : result.winner === match.user ? 'You won' : 'The chat won'}</strong> <span>by ${result.reason}</span>`;
       else if (isMyTurn()) text = `<strong>${check ? 'You are in check' : 'Your turn'}</strong>${lastMove}`;
       else if (problem) text = problem;
-      else text = `<strong>Waiting for the chat</strong>${lastMove}`;
+      else text = `<strong>${listening ? 'The chat is thinking' : 'The chat has left the board'}</strong>${listening ? lastMove : ''}`;
       if (info.innerHTML !== text) info.innerHTML = text;
-      again.hidden = isMyTurn() || !!result || !(problem || Date.now() - waitingSince > 45000);
+      again.hidden = isMyTurn() || !!result || listening || !arcade.inChat;
+
+      // While the assistant thinks, the bubble shows dots. Otherwise it shows the last remark.
+      const thinking = !isMyTurn() && !result && listening && arcade.inChat;
+      bubble.classList.toggle('thinking', thinking);
+      bubble.classList.toggle('empty', !thinking && !remark.text);
+      if (thinking) {
+        if (!bubble.querySelector('i')) bubble.innerHTML = '<i></i><i></i><i></i>';
+      } else if (bubble.textContent !== remark.text || bubble.querySelector('i')) bubble.textContent = remark.text;
     }
 
     /** Slides the piece that just moved into place. */
@@ -117,88 +133,70 @@ Arcade.register('chess', {
       match = { ...match, moves };
       game = engine.replay(moves);
       selected = -1;
+      changedAt = Date.now();
       arcade.save(match);
       render();
       const sides = `The user plays ${SIDES[match.user]} and you play ${SIDES[engine.other(match.user)]}.`;
       const state = game.result
         ? `The game is over: ${game.result.winner ? `${SIDES[game.result.winner]} won by` : 'draw by'} ${game.result.reason}.`
-        : isMyTurn() ? "It is the user's turn." : 'It is your turn. Use play_chess_move.';
-      arcade.tellAssistant(`Chess match ${match.id}. ${sides} FEN: ${engine.toFen(game.position)}. Moves: ${game.san.join(' ') || 'none'}. ${state}`);
+        : isMyTurn() ? "It is the user's turn." : 'It is your turn: call play_chess_move.';
+      arcade.tellAssistant(`Chess match ${id}. ${sides} FEN: ${engine.toFen(game.position)}. Moves: ${game.san.join(' ') || 'none'}. ${state}`);
     }
 
-    /** Sends this board's moves to the server and picks up any new ones. */
+    /** Sends this board's moves to the server and picks up the assistant's moves and remarks. */
     async function sync() {
-      const { id } = match;
-      const answer = await arcade.callTool('sync_chess_match', { match_id: id, user: match.user, moves: match.moves });
-      if (match.id !== id) return; // a new game started meanwhile
-      if (answer.moves.length > match.moves.length || answer.moves.some((move, i) => move !== match.moves[i])) {
-        problem = '';
+      const { round, user, moves } = match;
+      const answer = await arcade.callTool('sync_chess_match', { match_id: id, round, user, moves });
+      problem = '';
+      listening = answer.listening;
+      if (answer.bubble_id !== remark.id || !answer.bubble) remark = { id: answer.bubble_id, text: answer.bubble };
+      const newer = answer.round > match.round || (answer.round === match.round && answer.moves.length > match.moves.length);
+      const differs = answer.round === match.round && match.moves === moves && answer.moves.some((move, i) => move !== moves[i]);
+      if (newer || differs) {
+        match = { ...match, round: answer.round, user: answer.user };
         setMoves(answer.moves);
         if (answer.moves.length) animate(answer.moves.at(-1));
-      }
+      } else renderInfo();
     }
 
-    function stopWaiting() {
+    /** Asks the server for news: often while the assistant thinks, seldom otherwise. */
+    function keepInTouch(soon = false) {
       clearTimeout(poll);
-      poll = 0;
-    }
-
-    /** Looks for the assistant's move until it arrives. */
-    function waitForMove() {
-      stopWaiting();
-      if (isMyTurn() || game.result || !arcade.inChat) return renderInfo();
-      const waited = Date.now() - waitingSince;
+      if (!arcade.inChat) return;
+      const quiet = Date.now() - changedAt;
+      const delay = soon ? 0 : quiet > 20 * 60000 ? 60000 : isMyTurn() || game.result ? 5000 : 1200;
       poll = setTimeout(async () => {
-        const { id } = match;
-        if (!document.hidden) await sync().catch(() => {});
-        if (match.id === id && poll) waitForMove();
-      }, waited < 60000 ? 1500 : 5000);
-      renderInfo();
+        if (soon || !document.hidden) {
+          await sync().catch(() => {
+            problem = 'The game server does not answer. Trying again…';
+            renderInfo();
+          });
+        }
+        keepInTouch();
+      }, delay);
     }
 
-    async function askForMove() {
-      const { id, moves } = match;
-      waitingSince = Date.now();
-      problem = '';
+    /** Brings the assistant back with a chat message. Only needed after it has left the board. */
+    async function callChat() {
+      const accepted = await arcade.sendMessage(`Your turn in our chess game. Call wait_for_chess_move with match ${id} and keep playing.`);
+      if (!accepted) problem = 'Write “your turn” in the chat.';
       renderInfo();
-      if (!arcade.inChat) {
-        problem = 'Open this game in a chat to play against it.';
-        return renderInfo();
-      }
-      try {
-        await sync();
-      } catch {
-        problem = 'The game server did not answer.';
-      }
-      if (match.id !== id || match.moves !== moves) return waitForMove(); // the reply was already there
-      if (!problem) {
-        const what = game.san.length ? `I played ${game.san.at(-1)}.` : 'You start.';
-        const accepted = await arcade.sendMessage(
-          `${what} Your turn as ${SIDES[engine.other(match.user)]} in our chess game: make your move with play_chess_move.\n` +
-            `Match ${id}, position ${engine.toFen(game.position)}`,
-        );
-        if (match.id !== id) return;
-        if (!accepted && !isMyTurn()) problem = 'Write “your turn” in the chat.';
-      }
-      waitForMove();
     }
 
     // ---- Playing --------------------------------------------------------
     function start(user) {
-      stopWaiting();
       root.querySelector('.promotion')?.remove();
-      match = newMatch(user);
-      problem = '';
+      match = { id, round: match.round + 1, user, moves: [] };
+      remark = { ...remark, text: '' };
       setMoves([]);
-      if (!isMyTurn()) askForMove();
+      keepInTouch(true);
     }
 
     function play(move, dropped) {
       const text = engine.uci(move);
       setMoves([...match.moves, text]);
       if (!dropped) animate(text);
-      if (game.result) sync().catch(() => {});
-      else askForMove();
+      keepInTouch(true);
     }
 
     /** Plays a move to a square, asking for the piece first when a pawn reaches the end. */
@@ -284,14 +282,12 @@ Arcade.register('chess', {
     // ---- Start ----------------------------------------------------------
     arcade.save(match);
     render();
-    if (arcade.inChat) {
-      waitingSince = Date.now();
-      sync().catch(() => {}).then(waitForMove);
-    }
+    keepInTouch(true);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) keepInTouch(true); });
 
     return {
       layout({ width, height }) {
-        const room = Math.min(width - 24, height ? height - 76 : 432);
+        const room = Math.min(width - 24, height ? height - 128 : 400);
         const size = Math.floor(Math.max(200, room) / 8);
         root.style.setProperty('--s', `${size}px`);
         root.style.width = `${size * 8}px`;

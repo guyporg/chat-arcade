@@ -3,7 +3,7 @@
   "description": "Play chess against the chat. You move on the board and the assistant answers with its own move.",
   "tags": ["board", "board game", "strategy", "classic", "versus", "against the assistant", "two player"],
   "players": "1 against the chat",
-  "howToPlay": "You are the user's opponent. When the user moves on the board, you get a message with the match id and the position. Choose your own move and call play_chess_move. Do not move before that message, and do not call get_game_widget again for the same game.",
+  "howToPlay": "You are the user's opponent. Call wait_for_chess_move, then play_chess_move after each move by the user.",
   "needsChat": true,
   "scripts": ["engine.js", "pieces.js", "game.js"],
   "styles": ["style.css"]
