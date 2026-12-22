@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Arcade</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box;
+    background: light-dark(#dfe7e1, #1a2521); color: light-dark(#1d2a25, #e6ede8); font: 16px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  main { max-width: 34rem; }
+  h1 { margin: 0 0 8px; font-size: 32px; line-height: 1.2; }
+  code { display: block; margin: 16px 0; padding: 12px 14px; border-radius: 8px; overflow-wrap: anywhere;
+    background: light-dark(#fffefa, #26352f); font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chat Arcade</h1>
+  <p>Games you can play without leaving your AI chat. Add this address as a custom connector or MCP server:</p>
+  <code id="url">/mcp</code>
+  <p>Then ask: “Let’s play solitaire.”</p>
+</main>
+<script>document.getElementById('url').textContent = location.origin + '/mcp';</script>
+</body>
+</html>
