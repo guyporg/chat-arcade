@@ -1,0 +1,9 @@
+{
+  "title": "Solitaire",
+  "description": "Classic Klondike solitaire. Draw one card at a time and build each suit from ace to king.",
+  "tags": ["cards", "card game", "klondike", "patience", "classic", "single player", "relaxing"],
+  "players": "1",
+  "howToPlay": "Tap a card to send it to its best spot, or drag it. Tap the deck to draw. Build columns down in alternating colours, and suits up from ace to king.",
+  "scripts": ["engine.js", "game.js"],
+  "styles": ["style.css"]
+}

@@ -1,0 +1,51 @@
+.solitaire { position: relative; margin: 8px 12px 12px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.solitaire .slot, .solitaire .card {
+  position: absolute; left: 0; top: 0;
+  width: var(--w); height: var(--h);
+  padding: 0; border-radius: calc(var(--w) * .09);
+}
+.solitaire .slot { display: grid; place-items: center; border: 1.5px solid var(--line); background: none; color: var(--line); }
+.solitaire button.slot { cursor: pointer; color: var(--ink-soft); }
+.solitaire .slot svg { width: 42%; }
+
+.solitaire .card {
+  --face: #fffefa; --edge: #a9b5ad;
+  border: 1px solid var(--edge);
+  background: var(--face);
+  color: #1d2a25;
+  font: 700 calc(var(--w) * .34)/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: -.04em;
+  cursor: grab;
+  touch-action: none;
+  transition: transform .18s ease-out;
+}
+:root[data-theme="dark"] .solitaire .card { --face: #ebeee8; --edge: #0f1714; }
+.solitaire .card.red { color: #c22f3d; }
+.solitaire .card .rank { position: absolute; left: 9%; top: 5%; }
+.solitaire .card .small { position: absolute; right: 8%; top: 6.5%; width: 25%; }
+.solitaire .card .large { position: absolute; left: 24%; bottom: 9%; width: 52%; }
+.solitaire .card svg { display: block; }
+.solitaire .card.down {
+  background: #2c5a4c;
+  border-color: var(--table);
+  box-shadow: inset 0 0 0 calc(var(--w) * .06) #2c5a4c, inset 0 0 0 calc(var(--w) * .06 + 1.5px) #7fb3a0;
+  cursor: default;
+}
+.solitaire .card.down > * { visibility: hidden; }
+.solitaire .card.in-stock { pointer-events: none; }
+.solitaire .card.dragging { transition: none; cursor: grabbing; box-shadow: 0 6px 16px rgb(0 0 0 / .28); }
+.solitaire .card.no > * { animation: solitaire-no .24s; }
+.solitaire.still .card { transition: none; }
+.solitaire :focus-visible { outline-offset: -3px; outline-width: 3px; outline-color: #2f7f68; }
+
+.solitaire .win {
+  position: absolute; inset: -2px; z-index: 2000;
+  display: grid; place-content: center; justify-items: center; gap: 12px;
+  background: color-mix(in srgb, var(--table) 88%, transparent);
+}
+.solitaire .win p { margin: 0; font-size: 22px; font-weight: 650; text-wrap: balance; text-align: center; }
+@keyframes solitaire-no { 25% { translate: -3px; } 75% { translate: 3px; } }
+@media (prefers-reduced-motion: reduce) {
+  .solitaire .card { transition: none; }
+  .solitaire .card.no > * { animation: none; }
+}
