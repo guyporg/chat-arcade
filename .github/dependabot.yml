@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7 # time for others to notice a bad release
     groups:
       packages:
         patterns: ['*']
@@ -11,6 +13,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7 # time for others to notice a bad release
     groups:
       actions:
         patterns: ['*']

@@ -60,6 +60,11 @@ npm run dev
    to its `/mcp`. It goes away when the pull request is closed.
 4. Merge. When the checks pass on `main`, Render deploys, and GitHub checks the live server.
 
+The branch `main` is protected: every change needs a pull request with all checks green.
+
+Dependabot opens updates once a month, for releases that are at least a week old. When every check passes, GitHub merges
+them by itself, one at a time. An update that fails a check stays open.
+
 ## Test inside a chat
 
 To try a game in a small stand-in for a chat app:
