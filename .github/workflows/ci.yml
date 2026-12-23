@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch: # used after an automatic merge, because GitHub starts no checks for those by itself
 
 permissions:
   contents: read
