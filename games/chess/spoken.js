@@ -98,19 +98,6 @@ globalThis.ChessSpoken = (() => {
     }
   }
 
-  const ORDER = { first: 0, one: 0, 1: 0, best: 0, second: 1, two: 1, 2: 1, third: 2, three: 2, 3: 2 };
-
-  /** Finds a wish that the board can fulfil by itself: { undo }, { new_game }, { sleep } or { idea: 0 }, the first arrow. */
-  function wish(text) {
-    const words = text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
-    if (/^(please )?(undo|undo (that|it|my move|the move)|go back|take (that|it) back|take back( my| the| that)?( last)?( move)?)( please)?$/.test(words)) return { undo: true };
-    if (/^(please )?(start |play )?(a )?new game( please)?$/.test(words)) return { new_game: true };
-    if (/^(stop listening|close your eye|go to sleep)$/.test(words)) return { sleep: true };
-    const idea = /^(?:ok |okay )?(?:play|do|take|choose|go with|lets play|lets do)? ?(?:the |idea |number |arrow )*(first|second|third|best|one|two|three|[123])(?: one| idea| move| arrow)?$/.exec(words);
-    if (idea) return { idea: ORDER[idea[1]] };
-    return /^(ok |okay )?(play|do) (it|that|that one|this)$/.test(words) ? { idea: 0 } : null;
-  }
-
   const NAMES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
 
   /** The words for a written move: "Nxf6+" becomes "Knight takes F 6, check". */
@@ -124,5 +111,5 @@ globalThis.ChessSpoken = (() => {
     return words[0].toUpperCase() + words.slice(1) + ending;
   }
 
-  return { parse, say, wish };
+  return { parse, say };
 })();

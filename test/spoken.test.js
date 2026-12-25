@@ -4,7 +4,7 @@ import '../games/chess/engine.js';
 import '../games/chess/spoken.js';
 
 const engine = globalThis.ChessEngine;
-const { parse, say, wish } = globalThis.ChessSpoken;
+const { parse, say } = globalThis.ChessSpoken;
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const CASTLE = 'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1';
 const KNIGHTS = '4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1';
@@ -40,12 +40,4 @@ test('leaves questions and small talk to the chat', () => {
 
 test('says written moves', () => {
   for (const [san, words] of [['Nf3', 'Knight F 3'], ['exd5', 'E takes D 5'], ['Nbd2', 'Knight B to D 2'], ['R1xa3+', 'Rook 1 takes A 3, check'], ['O-O-O', 'Castles queen side'], ['e8=Q#', 'E 8 becomes a queen, checkmate'], ['e4', 'E 4']]) assert.equal(say(san), words);
-});
-
-test('hears wishes that the board fulfils itself', () => {
-  assert.deepEqual(wish('Take that back.'), { undo: true });
-  assert.deepEqual(wish('play the second one'), { idea: 1 });
-  assert.deepEqual(wish('Do it'), { idea: 0 });
-  assert.deepEqual(wish('new game'), { new_game: true });
-  for (const words of ['one moment', 'take', 'what is the first idea', 'e4']) assert.equal(wish(words), null, words);
 });

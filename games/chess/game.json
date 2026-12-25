@@ -1,21 +1,18 @@
 {
   "title": "Chess",
-  "description": "Play chess against the chat. You move on the board and the assistant answers with its own move.",
+  "description": "Play chess against the computer, with the chat as your coach. Talk with it by voice while you play.",
   "tags": ["board", "board game", "strategy", "classic", "versus", "against the assistant", "two player"],
-  "players": "1 against the chat",
-  "howToPlay": "You are the user's opponent. Call wait_for_chess_move, then play_chess_move after each move by the user.",
+  "players": "1, with the chat as coach or opponent",
+  "howToPlay": "An engine plays against the user. Coach them with coach_chess.",
   "needsChat": true,
   "actions": {
     "new_game": "Start a new game with the same sides",
     "play_white": "Start a new game in which the user plays White",
     "play_black": "Start a new game in which the user plays Black",
     "undo": "Take back the user's last move",
-    "coach_on": "Open the eye: you become the user's coach, and another player takes your place",
-    "coach_off": "Close the eye: the user plays against you again",
-    "device_voice": "Listen and speak inside the game instead of in the voice conversation of the chat app",
-    "voice_on": "Read your moves and remarks aloud in the game",
-    "voice_off": "Stop reading aloud"
+    "coach_on": "You are the coach, and an engine plays against the user",
+    "play_against_chat": "The user plays against you yourself. Not for voice conversations"
   },
-  "scripts": ["engine.js", "spoken.js", "bot.js", "pieces.js", "game.js"],
+  "scripts": ["engine.js", "bot.js", "pieces.js", "game.js"],
   "styles": ["style.css"]
 }

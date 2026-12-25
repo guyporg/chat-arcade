@@ -166,6 +166,8 @@ window.Arcade = (() => {
       sendMessage: (text) =>
         bridge.request('ui/message', { role: 'user', content: [{ type: 'text', text }] }).then((result) => !result?.isError, () => false),
       callTool,
+      /** Goes back into the chat, where the user can reach the message box. */
+      leaveFullscreen: () => { if (isFullscreen()) setDisplayMode('inline'); },
     }, details);
     applyContext(bridge?.context);
     if (isNew) startInFullscreen();

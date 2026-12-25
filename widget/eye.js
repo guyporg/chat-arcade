@@ -1,10 +1,11 @@
 // The watching eye: a drawing that shows what the assistant is doing. It follows the pointer, blinks, and changes with
-// its mood: "closed", "listening", "hearing", "thinking" or "speaking".
+// its mood: "closed", "resting", "listening", "hearing", "thinking" or "speaking".
 Arcade.eye = function createEye(canvas) {
   const context = canvas.getContext('2d');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   const MOODS = {
     closed: { lids: 0.04, pupil: 0.4, energy: 0, colour: [120, 134, 148] },
+    resting: { lids: 0.62, pupil: 0.4, energy: 0.04, colour: [92, 122, 158] },
     listening: { lids: 1, pupil: 0.42, energy: 0.12, colour: [47, 125, 225] },
     hearing: { lids: 1.12, pupil: 0.58, energy: 0.85, colour: [30, 150, 245] },
     thinking: { lids: 0.72, pupil: 0.3, energy: 0.25, colour: [226, 146, 32] },

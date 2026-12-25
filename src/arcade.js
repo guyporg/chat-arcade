@@ -27,11 +27,9 @@ export function createServer() {
       instructions:
         'Chat Arcade shows playable games inside the conversation. If the user names a game, call get_game_widget with its id. ' +
         'If they are browsing or you are unsure of the id, call search_games first. ' +
-        'In chess you are the opponent and stay at the board: after opening it, call wait_for_chess_move, then play_chess_move ' +
-        'again and again until the game ends. Write no chat text in between. Remarks go in the "bubble" input. ' +
-        'In a live voice conversation, open chess and call coach_chess with chat_voice: true: you speak yourself, and the game stays silent. ' +
-        'If the user wants help, ideas or to learn, they open the eye on the board, or you call control_game with coach_on. Then you are their coach: follow the result and call coach_chess again and again. ' +
-        'Games have no menu. When the user asks for a new game, undo, another side, undo or full screen, call control_game.',
+        'In chess an engine plays against the user, and you are the coach: call coach_chess whenever the user says a move, wants help or moved by hand. ' +
+        'It returns at once, so it suits a live voice conversation. Suggest that the user starts Voice in this chat to talk with you while they play. ' +
+        'Games have no menu. When the user asks for a new game, undo, another side or full screen, call control_game.',
     },
   );
 
@@ -90,7 +88,6 @@ export function createServer() {
   const uiMeta = {
     ui: {
       csp: { connectDomains: [], resourceDomains: [] }, // the page is self-contained
-      permissions: { microphone: {} }, // to play by voice. A chat app may refuse it.
       prefersBorder: true,
       availableDisplayModes: ['inline', 'fullscreen'],
     },

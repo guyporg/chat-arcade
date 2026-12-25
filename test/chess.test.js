@@ -69,12 +69,14 @@ const sync = (match_id, moves, { round = 0, user = 'w' } = {}) =>
 const wait = (match_id) => call('wait_for_chess_move', { match_id }).then(({ content }) => content[0].text);
 const play = (match_id, move, bubble) => call('play_chess_move', { match_id, move, bubble }).then(({ content }) => content[0].text);
 
-test('the assistant stays at the board for a whole game', async () => {
+test('the assistant can be the opponent, and stays at the board for a whole game', async () => {
   const { structuredContent, content } = await call('get_game_widget', { game_id: 'chess' });
   const id = structuredContent.match_id;
-  assert.match(content[0].text, new RegExp(`${id}.*wait_for_chess_move`, 's'));
+  assert.match(content[0].text, new RegExp(`coach in match ${id}.*start Voice.*play_against_chat`, 's'));
+  assert.match(await wait(id), /chess coach/, 'a waiting call returns at once while an engine plays');
 
-  const first = wait(id); // starts before the board is there
+  await sync(id, []); // the board says that the user plays against the assistant
+  const first = wait(id);
   await pause(30);
   assert.equal((await sync(id, [])).listening, true);
   await sync(id, ['f2f3']);
@@ -94,24 +96,6 @@ test('the assistant stays at the board for a whole game', async () => {
   await pause(30);
   await sync(id, [], { round: 1, user: 'b' });
   assert.match(await third, /A new game\. You start\..*You play White/s);
-});
-
-test('the assistant hears what the user says, and answers without a move', async () => {
-  const id = 'testmatchvoice';
-  const said = { id: 'a1', text: 'Is "e4" a good start?' };
-  const send = (moves, extra) => call('sync_chess_match', { match_id: id, round: 0, user: 'w', moves, voice: true, ...extra }).then(({ structuredContent }) => structuredContent);
-  await send([]);
-  const first = wait(id);
-  await pause(30);
-  await send([], { said });
-  assert.match(await first, /said aloud at the board: "Is \\"e4\\" a good start\?".*bubble and no move/s);
-  const second = call('play_chess_move', { match_id: id, bubble: 'A classic!' }).then(({ content }) => content[0].text);
-  await pause(30);
-  const news = await send([], { said }); // sent again, which must not count twice
-  assert.deepEqual([news.bubble, news.moves], ['A classic!', []]);
-  await send(['e2e4']);
-  const answer = await second;
-  assert.match(answer, /^The user played e4\..*read aloud/s);
 });
 
 test('the assistant leaves when the user is away, and the board knows it', async () => {

@@ -85,7 +85,6 @@ function openWidget() {
   iframe = document.createElement('iframe');
   iframe.title = preview.result.structuredContent.title;
   iframe.setAttribute('sandbox', 'allow-scripts');
-  iframe.allow = 'microphone *';
   iframe.srcdoc = preview.html.replace('<head>', `<head><meta http-equiv="Content-Security-Policy" content="${policy}">`);
   $('frame').replaceChildren(iframe);
 }

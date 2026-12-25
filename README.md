@@ -9,8 +9,8 @@ Claude, ChatGPT and other chat apps that support it.
 ## Games
 
 - **Solitaire:** classic Klondike for one player.
-- **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
-  Or tap the microphone: the chat becomes your coach, by voice, and someone else plays the other side.
+- **Chess:** you play against a small engine, and the chat is your coach. Talk with it in the voice conversation of your
+  chat app. You can also play against the chat itself.
 - **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
   plays for empty seats.
 - **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
@@ -23,13 +23,13 @@ Claude, ChatGPT and other chat apps that support it.
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
-| `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, says something in a bubble, or both, and waits for the user. |
-| `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
-| `coach_chess` | `match_id`, `say`, `ideas`, `threats`, `play`, `chat_voice` | The assistant coaches the user: speaks, draws on the board, and waits for news. |
+| `play_chess_move` | `match_id`, `move`, `bubble` | Against the chat: the assistant moves, may say something in a bubble, and waits for the user. |
+| `wait_for_chess_move` | `match_id` | Against the chat: the assistant waits at the board for the user's move. |
+| `coach_chess` | `match_id`, `play`, `ideas`, `threats`, `say`, `voice` | The assistant coaches the user. It plays the spoken move and returns at once with the engine's answer. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said`, `coach`, `chat_voice`, `analysis` | Used by the board only, to exchange moves, words and ideas. |
+| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `coach` | Used by the board only, to exchange moves. |
 
 ## Run it locally
 
@@ -114,10 +114,11 @@ every new version, so a refreshed app never shows an old page.
   -> the frame receives the game id and starts that game
 ```
 
-Solitaire runs entirely in the frame. In chess, the assistant stays at the board, so a whole game fits in one chat turn:
+Solitaire runs entirely in the frame. When the user plays chess against the chat itself, the assistant stays at the
+board, so a whole game fits in one chat turn:
 
 ```
-get_game_widget opens the board, and the assistant calls wait_for_chess_move
+control_game with play_against_chat, and the assistant calls wait_for_chess_move
   -> the user moves, and the board sends the move with sync_chess_match
   -> the waiting call returns the move and the position
   -> the assistant calls play_chess_move, which plays, shows a bubble and waits for the next move
@@ -142,35 +143,21 @@ browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
 
-## Chess with a coach: the eye (proof of concept)
+## Chess with a coach, by voice
 
-The microphone button on the chess board grows into an eye, and the roles change. The assistant becomes the user's
-coach. A sub-agent plays the other side if the assistant can start one in the background, and otherwise the small engine
-in the page does (`games/chess/bot.js`).
+The chat app does all the listening and speaking, such as ChatGPT Voice, on the user's own plan. The page has no
+microphone and no voice, so nothing competes with that, and the server needs no key.
 
-- **Speak, then tap Send.** While the eye is open, the words that it hears collect in a line under the board. Send plays
-  a move such as "knight to f3", does "take that back", "new game" or "play the second one", and gives everything else
-  to the coach: at the board if the coach is waiting there, and otherwise as a chat message. A tap on the eye turns the
-  microphone off.
-- **No long silence.** The coach's words only arrive when the assistant has finished writing them. Until then, the board
-  says something short itself. To "what should I do?" it gives the engine's own idea with an arrow, and the coach goes on.
-- **The coach** stays in `coach_chess`. It speaks, shows ideas as numbered blue arrows and threats as red ones, and gets
-  the user's words, each new position and the engine's estimates.
-- **The eye** shows its state: listening, hearing, thinking, speaking or closed (`widget/eye.js`).
+- **The engine** (`games/chess/bot.js`) plays the other side on the server, so the assistant only has to talk.
+- **The coach** calls `coach_chess`. It plays a move that the user said, and returns at once with the engine's answer, moves
+  made by hand since the last call, and the engine's ideas. No call waits, because that would keep the voice silent.
+- **The eye** shows the coach's notes. Ideas are numbered blue arrows, and threats are red ones.
+- **Start Voice** cannot start the conversation itself, because chat apps give a page no way to do that. It leaves full
+  screen, so that the message box is in reach, and says which button to tap.
+- **Ask coach** sends a chat message, for users who do not talk.
 
-`widget/voice.js` uses the browser's speech recognition, and goes deaf while the game speaks. The browser may send the
-sound to its maker's speech service. The Chat Arcade server only gets text. Moves are heard in English. If the chat app
-or browser refuses the microphone, the user can type, or dictate with the keyboard.
-
-### In a voice conversation (ChatGPT Voice)
-
-The chat app can listen and speak by itself, on the user's own plan. The assistant then calls `coach_chess` with
-`chat_voice: true`. The game stays silent, the server's small engine plays the other side, and every call returns at
-once, because a waiting call would keep the voice silent. The user says a move, and the result has the computer's answer.
-After a move by hand, the board sends one chat message, so that the assistant hears about it.
-
-Two taps on the eye, or "use the game's microphone" in the chat (`device_voice`), go back to the page's own microphone
-and the best voice on the device. That needs no key and costs nothing either.
+After `control_game` with `play_against_chat`, the assistant is the opponent, and stays at the board with
+`wait_for_chess_move` and `play_chess_move`. That is not for voice conversations.
 
 ## Bridge with sub-agents
 

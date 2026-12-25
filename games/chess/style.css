@@ -27,13 +27,10 @@
 .chess .info strong { font-size: 17px; font-weight: 600; }
 .chess .info span { color: var(--ink-soft); }
 .chess .info.mine span { color: var(--ink); }
-.chess .compose { display: flex; gap: 8px; margin-top: 8px; }
-.chess .compose[hidden] { display: none; }
-.chess .compose .button { min-height: 44px; padding-inline: 18px; font-size: 15px; }
-.chess .compose input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--table); color: var(--ink); font: inherit; font-size: 16px; }
-.chess .mic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -2px -8px -2px 0; padding: 0; border-color: transparent; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-.chess .mic:hover { background: var(--accent); opacity: .88; }
-.chess .mic[hidden] { display: none; }
+.chess .voice { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 8px; padding: 0 0 0 14px; }
+.chess .voice[hidden] { display: none; }
+.chess .voice p { flex: 1; margin: 0; font-size: 14px; line-height: 18px; }
+.chess .voice .button { min-height: 44px; padding-inline: 18px; font-size: 15px; }
 .chess .who[hidden], .chess .eye[hidden] { display: none; }
 .chess .eye { flex: none; display: block; width: var(--eye); height: var(--eye); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; }
 .chess .eye canvas { display: block; }
@@ -59,7 +56,7 @@
 .chess.wide { display: grid; grid-template: "board chat" auto "board moves" 1fr "board info" auto "board say" auto / auto minmax(0, 1fr); column-gap: 16px; }
 .chess.wide .board { grid-area: board; align-self: start; }
 .chess.wide .chat { grid-area: chat; align-items: flex-start; height: auto; min-height: 72px; }
-.chess.wide .compose { grid-area: say; }
+.chess.wide .voice { grid-area: say; }
 .chess.wide .info { grid-area: info; margin-top: 8px; }
 .chess.wide .moves { grid-area: moves; flex-flow: column nowrap; min-height: 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; }
 .chess.wide .moves li { display: grid; grid-template-columns: 28px 1fr 1fr; flex: none; }
