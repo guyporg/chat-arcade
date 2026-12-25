@@ -21,7 +21,7 @@ const call = (name, args) => rpc('tools/call', { name, arguments: args });
 
 test('lists the tools, and links the widget to its page', async () => {
   const { tools } = await rpc('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ['coach_chess', 'control_game', 'get_game_widget', 'play_bridge', 'play_chess_move', 'search_games', 'sync_bridge', 'sync_chess_match', 'sync_game', 'wait_for_chess_move']);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ['chess_analyze', 'chess_autoplay', 'chess_control', 'chess_move', 'chess_practice', 'chess_show', 'chess_state', 'control_game', 'get_game_widget', 'play_bridge', 'search_games', 'sync_bridge', 'sync_chess', 'sync_game']);
   const { resourceUri } = tools.find(({ name }) => name === 'get_game_widget')._meta.ui;
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');

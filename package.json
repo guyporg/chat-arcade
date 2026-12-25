@@ -16,12 +16,13 @@
     "preview": "node scripts/preview.js",
     "inline": "node scripts/inline.js",
     "lint": "eslint .",
-    "test:browser": "node --test browser/games.js",
+    "test:browser": "node --test --test-concurrency=1 browser/games.js browser/chess.js",
     "check": "npm run lint && npm test && npm run test:browser",
     "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",
+    "stockfish": "19.0.2",
     "zod": "^4.2.0"
   },
   "devDependencies": {

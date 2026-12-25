@@ -4,6 +4,7 @@ import globals from 'globals';
 export default [
   { ignores: ['node_modules/', 'preview/', 'browser/screenshots/'] },
   js.configs.recommended,
+  { files: ['browser/**/*.js'], languageOptions: { globals: { window: 'readonly', getComputedStyle: 'readonly' } } },
   {
     languageOptions: { globals: globals.node },
     rules: {
@@ -17,7 +18,7 @@ export default [
   {
     // These run in the page. Engines run on the server too.
     files: ['widget/**/*.js', 'games/**/*.js'],
-    ignores: ['games/*/server.js'],
+    ignores: ['games/*/server.js', 'games/*/server/**'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser, Arcade: 'readonly' } },
   },
 ];

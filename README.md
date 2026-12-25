@@ -9,8 +9,8 @@ Claude, ChatGPT and other chat apps that support it.
 ## Games
 
 - **Solitaire:** classic Klondike for one player.
-- **Chess:** you play against a small engine, and the chat is your coach. Talk with it in the voice conversation of your
-  chat app. You can also play against the chat itself.
+- **Chess:** play with the chat as your coach, your opponent or your partner, or watch engines play. With puzzles, openings
+  to learn, a review after the game, and play against a friend. Made for the voice conversation of your chat app.
 - **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
   plays for empty seats.
 - **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
@@ -23,13 +23,11 @@ Claude, ChatGPT and other chat apps that support it.
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
-| `play_chess_move` | `match_id`, `move`, `bubble` | Against the chat: the assistant moves, may say something in a bubble, and waits for the user. |
-| `wait_for_chess_move` | `match_id` | Against the chat: the assistant waits at the board for the user's move. |
-| `coach_chess` | `match_id`, `play`, `ideas`, `threats`, `say`, `voice` | The assistant coaches the user. It plays the spoken move and returns at once with the engine's answer. |
+| `chess_…` | `match_id`, … | Seven tools for chess: state, move, analyze, show, autoplay, control and practice. See [docs/chess.md](docs/chess.md). |
+| `sync_chess` | `match_id`, `rev`, `change` | Used by the chess board only. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `coach` | Used by the board only, to exchange moves. |
 
 ## Run it locally
 
@@ -114,22 +112,11 @@ every new version, so a refreshed app never shows an old page.
   -> the frame receives the game id and starts that game
 ```
 
-Solitaire runs entirely in the frame. When the user plays chess against the chat itself, the assistant stays at the
-board, so a whole game fits in one chat turn:
+Solitaire runs entirely in the frame. Chess and bridge run on the server, and the board in the frame draws them.
 
-```
-control_game with play_against_chat, and the assistant calls wait_for_chess_move
-  -> the user moves, and the board sends the move with sync_chess_match
-  -> the waiting call returns the move and the position
-  -> the assistant calls play_chess_move, which plays, shows a bubble and waits for the next move
-```
-
-No chat messages are sent, so there is nothing to approve for each move. If the user is away for ten minutes, the
-assistant leaves. The board then shows a **Call the chat** button, which does send one message.
-
-Chess games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
+Their games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
 game again. This needs one running server, such as a Render service. On Vercel, requests can reach different
-instances, so chess would need shared storage there.
+instances, so these games would need shared storage there.
 
 ```
 api/mcp.js        Vercel entry point
@@ -143,21 +130,9 @@ browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
 
-## Chess with a coach, by voice
+## Chess
 
-The chat app does all the listening and speaking, such as ChatGPT Voice, on the user's own plan. The page has no
-microphone and no voice, so nothing competes with that, and the server needs no key.
-
-- **The engine** (`games/chess/bot.js`) plays the other side on the server, so the assistant only has to talk.
-- **The coach** calls `coach_chess`. It plays a move that the user said, and returns at once with the engine's answer, moves
-  made by hand since the last call, and the engine's ideas. No call waits, because that would keep the voice silent.
-- **The eye** shows the coach's notes. Ideas are numbered blue arrows, and threats are red ones.
-- **Start Voice** cannot start the conversation itself, because chat apps give a page no way to do that. It leaves full
-  screen, so that the message box is in reach, and says which button to tap.
-- **Ask coach** sends a chat message, for users who do not talk.
-
-After `control_game` with `play_against_chat`, the assistant is the opponent, and stays at the board with
-`wait_for_chess_move` and `play_chess_move`. That is not for voice conversations.
+How chess works, why it is built this way, and what it cannot do yet: [docs/chess.md](docs/chess.md).
 
 ## Bridge with sub-agents
 

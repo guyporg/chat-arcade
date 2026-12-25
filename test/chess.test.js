@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import '../games/chess/engine.js';
-import endpoint from '../api/mcp.js';
-import { gameServers } from '../src/games.js';
 
 const engine = globalThis.ChessEngine;
 
@@ -48,76 +46,4 @@ test('understands the ways a move can be written', () => {
   for (const text of ['O-O', '0-0', 'e1g1']) assert.equal(engine.uci(engine.parseMove(position, text)), 'e1g1');
   for (const text of ['Nxe5', 'Ne5', 'Nfxe5', 'f3e5', '4. Nxe5!']) assert.equal(engine.uci(engine.parseMove(position, text)), 'f3e5');
   for (const text of ['Nh8', 'e5', 'hello', '']) assert.equal(engine.parseMove(position, text), null);
-});
-
-async function call(name, args) {
-  const response = await endpoint.fetch(
-    new Request('https://example.com/api/mcp', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    }),
-  );
-  const body = await response.text();
-  return JSON.parse(body.startsWith('{') ? body : body.split('\n').find((row) => row.startsWith('data: {')).slice(6)).result;
-}
-
-const { limits } = gameServers.get('chess');
-const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
-const sync = (match_id, moves, { round = 0, user = 'w' } = {}) =>
-  call('sync_chess_match', { match_id, round, user, moves }).then(({ structuredContent }) => structuredContent);
-const wait = (match_id) => call('wait_for_chess_move', { match_id }).then(({ content }) => content[0].text);
-const play = (match_id, move, bubble) => call('play_chess_move', { match_id, move, bubble }).then(({ content }) => content[0].text);
-
-test('the assistant can be the opponent, and stays at the board for a whole game', async () => {
-  const { structuredContent, content } = await call('get_game_widget', { game_id: 'chess' });
-  const id = structuredContent.match_id;
-  assert.match(content[0].text, new RegExp(`coach in match ${id}.*start Voice.*play_against_chat`, 's'));
-  assert.match(await wait(id), /chess coach/, 'a waiting call returns at once while an engine plays');
-
-  await sync(id, []); // the board says that the user plays against the assistant
-  const first = wait(id);
-  await pause(30);
-  assert.equal((await sync(id, [])).listening, true);
-  await sync(id, ['f2f3']);
-  assert.match(await first, /The user played f3\..*Your legal moves: .*e5/s);
-
-  assert.match(await play(id, 'Ke4'), /not a legal move/);
-  const second = play(id, 'e5', 'Bold start!');
-  await pause(30);
-  const news = await sync(id, ['f2f3']);
-  assert.deepEqual([news.moves, news.bubble, news.listening], [['f2f3', 'e7e5'], 'Bold start!', true]);
-  assert.deepEqual((await sync(id, ['d2d4'])).moves, ['f2f3', 'e7e5'], 'an old board cannot rewrite the game');
-  await sync(id, ['f2f3', 'e7e5', 'g2g4']);
-  assert.match(await second, /The user played g4\./);
-  assert.match(await play(id, 'Qh4', 'Checkmate. Good game!'), /The game is over\. You won by checkmate/);
-
-  const third = wait(id); // a new game, and the user now plays Black
-  await pause(30);
-  await sync(id, [], { round: 1, user: 'b' });
-  assert.match(await third, /A new game\. You start\..*You play White/s);
-});
-
-test('the assistant leaves when the user is away, and the board knows it', async () => {
-  const saved = { ...limits };
-  try {
-    Object.assign(limits, { hold: 40, connect: 60, away: 100 });
-    const id = 'testmatchaway';
-    assert.match(await wait(id), /still thinking/);
-    Object.assign(limits, { hold: 1000 });
-    assert.match(await wait(id), /has not appeared/);
-    await sync(id, []);
-    assert.match(await wait(id), /has not moved for a while/);
-    assert.equal((await sync(id, [])).listening, false);
-  } finally {
-    Object.assign(limits, saved);
-  }
-});
-
-test('a board restores its game after a server restart', async () => {
-  const early = play('testmatchnew', 'e5'); // the server does not know this match yet
-  await pause(30);
-  await sync('testmatchnew', ['e2e4', 'e7e5', 'g1f3'], { round: 2 });
-  assert.match(await early, /The user played Nf3/);
-  assert.ok((await call('sync_chess_match', { match_id: 'testmatchbad', round: 0, user: 'w', moves: ['e2e5'] })).isError);
 });

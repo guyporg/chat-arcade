@@ -30,7 +30,7 @@ const text = (value, extra = {}) => ({ content: [{ type: 'text', text: value }],
 
 /** What the assistant is told when a game opens. */
 export const controlHelp = (game, sessionId) =>
-  'The game has no menu: the user asks you instead. When they do, call control_game with session_id ' +
+  `${Object.keys(game.actions ?? {}).length ? 'The game has no menu: the user asks you instead. When they do' : 'For full screen'}, call control_game with session_id ` +
   `${sessionId} and one of these actions: ${Object.entries({ ...game.actions, ...SHARED }).map(([id, label]) => `${id} (${label})`).join(', ')}.`;
 
 export function registerControl(server, games) {

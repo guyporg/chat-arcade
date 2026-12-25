@@ -27,9 +27,8 @@ export function createServer() {
       instructions:
         'Chat Arcade shows playable games inside the conversation. If the user names a game, call get_game_widget with its id. ' +
         'If they are browsing or you are unsure of the id, call search_games first. ' +
-        'In chess an engine plays against the user, and you are the coach: call coach_chess whenever the user says a move, wants help or moved by hand. ' +
-        'It returns at once, so it suits a live voice conversation. Suggest that the user starts Voice in this chat to talk with you while they play. ' +
-        'Games have no menu. When the user asks for a new game, undo, another side or full screen, call control_game.',
+        'Chess has tools of its own, chess_…, and every answer has the full state of the game. It suits a live voice conversation: suggest that the user starts Voice in this chat to talk while they play. ' +
+        'In other games, when the user asks for a new game, undo or full screen, call control_game.',
     },
   );
 
@@ -58,7 +57,10 @@ export function createServer() {
     {
       title: 'Play a game',
       description: 'Open a playable game inside the chat. Use when the user wants to play. The user plays in the widget, and the result says whether you take part.',
-      inputSchema: z.object({ game_id: z.string().max(100).describe('Game id from search_games, such as "solitaire".') }),
+      inputSchema: z.object({
+        game_id: z.string().max(100).describe('Game id from search_games, such as "solitaire".'),
+        code: z.string().max(12).optional().describe('Only when the user has an invitation code from a friend, for chess.'),
+      }),
       outputSchema: z.object({ game_id: z.string(), title: z.string(), session_id: z.string(), match_id: z.string().optional() }),
       annotations,
       _meta: {
@@ -66,14 +68,14 @@ export function createServer() {
         'ui/resourceUri': WIDGET_URI, // older hosts look for this flat key
       },
     },
-    async ({ game_id }) => {
+    async ({ game_id, code }) => {
       const game = findGame(game_id);
       if (!game) {
         const ids = games.map(({ id }) => id).join(', ');
         return { isError: true, content: [{ type: 'text', text: `There is no game "${game_id}". Available ids: ${ids}.` }] };
       }
       const session_id = newSessionId();
-      const opened = gameServers.get(game.id)?.open?.(session_id);
+      const opened = gameServers.get(game.id)?.open?.(session_id, { code });
       const text = opened?.text ?? `${game.title} is open in the chat and the user can play it now. How to play: ${game.howToPlay}`;
       return {
         content: [{ type: 'text', text: `${text}\n${controlHelp(game, session_id)}` }],

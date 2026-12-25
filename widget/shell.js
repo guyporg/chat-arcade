@@ -166,6 +166,21 @@ window.Arcade = (() => {
       sendMessage: (text) =>
         bridge.request('ui/message', { role: 'user', content: [{ type: 'text', text }] }).then((result) => !result?.isError, () => false),
       callTool,
+      /** Things to keep in this browser over all games of a kind, such as the user's progress. It may come back empty. */
+      remember: (value) => {
+        try {
+          localStorage.setItem(`chat-arcade:${id}:kept`, JSON.stringify(value));
+        } catch {}
+      },
+      recall: () => {
+        try {
+          return JSON.parse(localStorage.getItem(`chat-arcade:${id}:kept`));
+        } catch {
+          return null;
+        }
+      },
+      isFullscreen,
+      enterFullscreen: () => setDisplayMode('fullscreen'),
       /** Goes back into the chat, where the user can reach the message box. */
       leaveFullscreen: () => { if (isFullscreen()) setDisplayMode('inline'); },
     }, details);
