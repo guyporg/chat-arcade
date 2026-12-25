@@ -138,6 +138,7 @@ for (const size of Object.keys(SIZES)) {
       await page.waitForTimeout(600); // the microphone rests while the game speaks
       assert.equal(await inPage(() => window.ears), 1, 'the microphone is open');
       await inPage((_, words) => window.hear(...words), guesses);
+      await game.getByRole('button', { name: 'Send' }).click();
     };
     const chat = call('wait_for_chess_move', { match_id });
     await page.waitForTimeout(300);
@@ -156,8 +157,16 @@ for (const size of Object.keys(SIZES)) {
     });
     assert.ok(box.bottom <= box.height + 1 && box.right <= box.width + 1, JSON.stringify(box));
 
-    await hear('why the <b>middle</b>');
-    assert.match((await second).content[0].text, /The user said: "why the/);
+    // Nothing goes out before the user taps Send, and several sentences go together.
+    await page.waitForTimeout(600);
+    await inPage(() => window.hear('knight to f3'));
+    await page.waitForTimeout(300);
+    assert.match(await game.locator('[aria-label^="g1"]').getAttribute('aria-label'), /White knight/);
+    assert.equal(await game.getByLabel('Type a move or a question').inputValue(), 'knight to f3');
+    await game.getByLabel('Type a move or a question').fill('');
+    await inPage(() => window.hear('why the'));
+    await hear('<b>middle</b>');
+    assert.match((await second).content[0].text, /The user said: "why the <b>middle/);
     call('coach_chess', { match_id, say: 'It gives your pieces room.', ideas: ['e4', 'Nf3'] }).catch(() => {});
     await game.getByText('It gives your pieces room.').waitFor();
     await hear('play the second one');
@@ -176,6 +185,19 @@ for (const size of Object.keys(SIZES)) {
     await page.close();
   });
 }
+
+test('when the coach has left the board, Send writes in the chat', async () => {
+  const { page, game, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
+  await game.getByRole('button', { name: 'Open the eye: talk to a coach' }).click();
+  await page.waitForTimeout(700);
+  await game.locator('body').evaluate(() => window.hear('what should I do'));
+  await page.screenshot({ path: new URL('eye-send.png', shots).pathname });
+  await game.getByRole('button', { name: 'Send' }).click();
+  await page.waitForFunction(() => /ui\/message .*what should I do.*coach_chess/.test(window.document.getElementById('log').textContent), null, { timeout: 5000 });
+  assert.equal(await game.getByLabel('Type a move or a question').inputValue(), 'what should I do', 'the words come back when the chat refuses them');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
 
 test('in a voice conversation the game is silent, and tells the chat about moves by hand', async () => {
   const { page, game, session: match_id, errors } = await openGame('chess', 'phone', 'light', fakeVoice);

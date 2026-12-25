@@ -519,7 +519,7 @@ export function register(server) {
         listening: z.boolean(),
         opponent: z.enum(['chat', 'agent', 'joining', 'computer']),
         chat_voice: z.boolean(),
-        coach: z.object({ say: z.string(), say_id: z.number(), ideas: z.array(z.string()), threats: z.array(z.string()), here: z.boolean() }).nullable(),
+        coach: z.object({ say: z.string(), say_id: z.number(), ideas: z.array(z.string()), threats: z.array(z.string()), here: z.boolean(), waiting: z.boolean(), unread: z.boolean() }).nullable(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { visibility: ['app'] } },
@@ -563,7 +563,7 @@ export function register(server) {
         structuredContent: {
           round: match.round, user: match.user, moves: match.moves, bubble: match.bubble, bubble_id: match.bubbleId,
           listening: isPresent(match), opponent: opponentOf(match), chat_voice: match.chatVoice,
-          coach: coach && { say: coach.say, say_id: coach.sayId, ideas: coach.ideas, threats: coach.threats, here },
+          coach: coach && { say: coach.say, say_id: coach.sayId, ideas: coach.ideas, threats: coach.threats, here, waiting: coach.waiting > 0, unread: !!match.said },
         },
       });
     },

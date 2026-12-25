@@ -167,6 +167,13 @@ Arcade.voice = (() => {
       listen();
     },
 
+    /** Forgets what is being heard, and listens afresh. */
+    restart() {
+      hush();
+      clearTimeout(restart);
+      restart = setTimeout(listen, 300);
+    },
+
     close() {
       clearTimeout(restart);
       hush();

@@ -148,8 +148,10 @@ The microphone button on the chess board grows into an eye, and the roles change
 coach. A sub-agent plays the other side if the assistant can start one in the background, and otherwise the small engine
 in the page does (`games/chess/bot.js`).
 
-- **Always listening.** While the eye is open, a move such as "knight to f3" is played at once. "Take that back", "new
-  game" and "play the second one" work too. Everything else goes to the coach. A tap closes the eye and the microphone.
+- **Speak, then tap Send.** While the eye is open, the words that it hears collect in a line under the board. Send plays
+  a move such as "knight to f3", does "take that back", "new game" or "play the second one", and gives everything else
+  to the coach: at the board if the coach is waiting there, and otherwise as a chat message. A tap on the eye turns the
+  microphone off.
 - **The coach** stays in `coach_chess`. It speaks, shows ideas as numbered blue arrows and threats as red ones, and gets
   the user's words, each new position and the engine's estimates.
 - **The eye** shows its state: listening, hearing, thinking, speaking or closed (`widget/eye.js`).
