@@ -12,6 +12,7 @@
     "undo": "Take back the user's last move",
     "coach_on": "Open the eye: you become the user's coach, and another player takes your place",
     "coach_off": "Close the eye: the user plays against you again",
+    "device_voice": "Listen and speak inside the game instead of in the voice conversation of the chat app",
     "voice_on": "Read your moves and remarks aloud in the game",
     "voice_off": "Stop reading aloud"
   },

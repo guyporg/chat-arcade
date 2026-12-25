@@ -96,28 +96,6 @@ test('taking a move back is a new round with fewer moves', async () => {
   assert.deepEqual((await sync(['e2e4', 'e7e5'])).moves, [], 'an old round changes nothing');
 });
 
-test('natural voices need a key, only read the game, and stop at the daily limit', async () => {
-  const match_id = 'coachmatch5';
-  const before = globalThis.fetch;
-  const asked = [];
-  try {
-    await board(match_id)(['e2e4']);
-    const move = { match_id, part: 'move', move: 1, lang: 'en-US' };
-    assert.equal((await call('chess_voice', move)).structuredContent.sound, '');
-    process.env.GOOGLE_TTS_KEY = 'test';
-    globalThis.fetch = async (url, { body }) => {
-      asked.push(JSON.parse(body));
-      return Response.json({ audioContent: 'QUJD' });
-    };
-    assert.equal((await call('chess_voice', move)).structuredContent.sound, 'QUJD');
-    await call('chess_voice', move);
-    assert.deepEqual(asked.map(({ input, voice }) => [input.text, voice.name]), [['E 4', 'en-US-Chirp3-HD-Charon']], 'the same words are made once');
-  } finally {
-    globalThis.fetch = before;
-    delete process.env.GOOGLE_TTS_KEY;
-  }
-});
-
 test('the small engine wins a queen and finds mate', async () => {
   for (const [fen, san] of [
     ['rnb1kbnr/pppp1ppp/8/4p1q1/4P3/3P4/PPP2PPP/RNBQKBNR w KQkq - 0 1', 'Bxg5'],
@@ -126,5 +104,42 @@ test('the small engine wins a queen and finds mate', async () => {
     const position = engine.fromFen(fen);
     const [best] = await globalThis.ChessBot.rank(position, { maxDepth: 2, time: 5000 });
     assert.equal(engine.toSan(position, best.move), san);
+  }
+});
+
+test('in a voice conversation the chat speaks, and every call returns at once', async () => {
+  const match_id = 'coachvoice1';
+  const sync = board(match_id);
+  await sync([], { coach: false });
+  const start = await words('coach_chess', { match_id, chat_voice: true });
+  assert.match(start, /live voice conversation.*Never call wait_for_chess_move.*Ideas from a small engine/s);
+  const news = await sync([], { coach: false });
+  assert.deepEqual([news.chat_voice, news.opponent, news.coach.here], [true, 'computer', true], 'the board learns about it');
+  await sync([], { chat_voice: true });
+
+  const answer = await words('coach_chess', { match_id, play: 'knight to f3' });
+  assert.match(answer, /The user played Knight F 3\. The computer answered: .*It is the user's turn/s);
+  const { moves } = await sync([], { chat_voice: true });
+  assert.equal(moves.length, 2);
+  assert.match(await words('coach_chess', { match_id, play: 'queen to h7' }), /not a legal move.*nothing was played/s);
+  assert.match(await words('coach_chess', { match_id, ideas: ['d4'], say: 'Take the middle.' }), /arrows are on the board/);
+  assert.deepEqual((await sync(moves, { chat_voice: true })).coach.ideas, ['d2d4']);
+  assert.match(await words('wait_for_chess_move', { match_id }), /Never call wait_for_chess_move/);
+
+  await sync([...moves, 'd2d4'], { chat_voice: true }); // a move by hand
+  await words('coach_chess', { match_id });
+  assert.equal((await sync(moves, { chat_voice: true })).moves.length, 4, 'the computer answers it');
+  assert.equal((await sync(moves, { chat_voice: false })).chat_voice, false, 'the board can turn it off');
+});
+
+test('a voice game starts even when the board never appears', async () => {
+  const saved = { ...limits };
+  try {
+    limits.board = 0;
+    const match_id = 'coachvoice2';
+    assert.match(await words('coach_chess', { match_id, chat_voice: true, play: 'e4' }), /The user played E 4\. The computer answered/);
+    assert.equal((await board(match_id)([], { coach: false })).moves.length, 2, 'the board catches up');
+  } finally {
+    Object.assign(limits, saved);
   }
 });

@@ -25,12 +25,11 @@ Claude, ChatGPT and other chat apps that support it.
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
 | `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, says something in a bubble, or both, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
-| `coach_chess` | `match_id`, `say`, `ideas`, `threats`, `play` | The assistant coaches the user: speaks, draws on the board, and waits for news. |
+| `coach_chess` | `match_id`, `say`, `ideas`, `threats`, `play`, `chat_voice` | The assistant coaches the user: speaks, draws on the board, and waits for news. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said`, `coach`, `analysis` | Used by the board only, to exchange moves, words and ideas. |
-| `chess_voice` | `match_id`, `part`, `move`, `lang` | Used by the board only, to get a natural voice. |
+| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said`, `coach`, `chat_voice`, `analysis` | Used by the board only, to exchange moves, words and ideas. |
 
 ## Run it locally
 
@@ -159,12 +158,15 @@ in the page does (`games/chess/bot.js`).
 sound to its maker's speech service. The Chat Arcade server only gets text. Moves are heard in English. If the chat app
 or browser refuses the microphone, the user can type, or dictate with the keyboard.
 
-### Natural voices
+### In a voice conversation (ChatGPT Voice)
 
-Without any setup, the game picks the best voice on the device. For the same natural voice everywhere, set
-`GOOGLE_TTS_KEY` on the server: a Google Cloud API key that is restricted to the Cloud Text-to-Speech API. The texts that
-are read aloud then go to Google. `SPEECH_LETTERS_PER_DAY` (30,000 by default, about 900,000 a month) limits the use over
-all players. After that, the device voice takes over until the next day.
+The chat app can listen and speak by itself, on the user's own plan. The assistant then calls `coach_chess` with
+`chat_voice: true`. The game stays silent, the server's small engine plays the other side, and every call returns at
+once, because a waiting call would keep the voice silent. The user says a move, and the result has the computer's answer.
+After a move by hand, the board sends one chat message, so that the assistant hears about it.
+
+Two taps on the eye, or "use the game's microphone" in the chat (`device_voice`), go back to the page's own microphone
+and the best voice on the device. That needs no key and costs nothing either.
 
 ## Bridge with sub-agents
 

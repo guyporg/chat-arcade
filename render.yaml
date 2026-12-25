@@ -9,8 +9,5 @@ services:
     startCommand: npm start
     healthCheckPath: /
     autoDeployTrigger: checksPass # deploy main only after the checks on GitHub pass
-    envVars:
-      - key: GOOGLE_TTS_KEY # optional, for natural voices. Set it in the dashboard, never here.
-        sync: false
     previews:
       generation: automatic # a temporary server for every pull request

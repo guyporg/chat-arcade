@@ -29,6 +29,7 @@ export function createServer() {
         'If they are browsing or you are unsure of the id, call search_games first. ' +
         'In chess you are the opponent and stay at the board: after opening it, call wait_for_chess_move, then play_chess_move ' +
         'again and again until the game ends. Write no chat text in between. Remarks go in the "bubble" input. ' +
+        'In a live voice conversation, open chess and call coach_chess with chat_voice: true: you speak yourself, and the game stays silent. ' +
         'If the user wants help, ideas or to learn, they open the eye on the board, or you call control_game with coach_on. Then you are their coach: follow the result and call coach_chess again and again. ' +
         'Games have no menu. When the user asks for a new game, undo, another side, undo or full screen, call control_game.',
     },

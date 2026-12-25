@@ -177,6 +177,32 @@ for (const size of Object.keys(SIZES)) {
   });
 }
 
+test('in a voice conversation the game is silent, and tells the chat about moves by hand', async () => {
+  const { page, game, session: match_id, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
+  const inPage = (run) => game.locator('body').evaluate(run);
+  await call('coach_chess', { match_id, chat_voice: true });
+  await game.getByRole('button', { name: 'The chat is listening' }).waitFor();
+  await call('coach_chess', { match_id, play: 'e4' });
+  await call('coach_chess', { match_id, say: 'Now bring out a knight.', ideas: ['Nf3'] });
+  await game.getByText('Now bring out a knight.').waitFor();
+  await game.locator('.arrows .idea').waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: new URL('eye-chat-voice.png', shots).pathname });
+  assert.deepEqual(await inPage(() => [window.ears, window.spoken]), [0, []], 'no microphone and no voice in the page');
+
+  await game.locator('[aria-label^="g1"]').click();
+  await game.locator('[aria-label^="f3"]').click();
+  await page.waitForFunction(() => /ui\/message .*I played Knight F 3 on the board.*The computer answered/.test(window.document.getElementById('log').textContent), null, { timeout: 8000 });
+
+  const eye = game.getByRole('button', { name: 'The chat is listening' });
+  await eye.click();
+  await eye.click();
+  await page.waitForTimeout(500);
+  assert.equal(await inPage(() => window.ears), 1, 'two taps go back to the microphone of the page');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('without a microphone, the coach takes typed or dictated words', async () => {
   const { page, game, errors } = await openGame('chess', 'phone', 'light', () => {
     window.SpeechRecognition = class {

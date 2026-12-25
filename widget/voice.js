@@ -1,6 +1,5 @@
 // Voice for games. The microphone stays open: it hears the user with the browser's speech recognition, starts again
-// whenever the browser stops, and goes deaf while the game itself speaks. It speaks with sound from the server when
-// there is some, and else with the best voice on the device. Many embedded pages have no microphone, so a game must
+// whenever the browser stops, and goes deaf while the game itself speaks, with the best voice on the device. Many embedded pages have no microphone, so a game must
 // also work without it.
 Arcade.voice = (() => {
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
@@ -8,8 +7,8 @@ Arcade.voice = (() => {
   const START_TIME = 15000; // some apps never answer when the microphone is blocked
   const android = /android/i.test(navigator.userAgent);
   const LATIN = 'en-US';
-  const SCRIPTS = [[/[\u0590-\u05ff]/, 'he-IL'], [/[\u0600-\u06ff]/, 'ar-XA'], [/[\u0400-\u04ff]/, 'ru-RU'], [/[\u0370-\u03ff]/, 'el-GR'],
-    [/[\u3040-\u30ff]/, 'ja-JP'], [/[\uac00-\ud7af]/, 'ko-KR'], [/[\u4e00-\u9fff]/, 'cmn-CN'], [/[\u0900-\u097f]/, 'hi-IN'], [/[\u0e00-\u0e7f]/, 'th-TH']];
+  const SCRIPTS = [[/[\u0590-\u05ff]/, 'he-IL'], [/[\u0600-\u06ff]/, 'ar'], [/[\u0400-\u04ff]/, 'ru-RU'], [/[\u0370-\u03ff]/, 'el-GR'],
+    [/[\u3040-\u30ff]/, 'ja-JP'], [/[\uac00-\ud7af]/, 'ko-KR'], [/[\u4e00-\u9fff]/, 'zh-CN'], [/[\u0900-\u097f]/, 'hi-IN'], [/[\u0e00-\u0e7f]/, 'th-TH']];
 
   /** The language to read a text in, from its letters. Latin letters follow the browser, if its language uses them. */
   function languageOf(text) {
@@ -21,7 +20,7 @@ Arcade.voice = (() => {
 
   /** Devices list many voices, and the first is often the worst. Natural ones say so in their name. */
   function bestVoice(lang) {
-    const base = lang.replace('cmn', 'zh').slice(0, 2);
+    const base = lang.slice(0, 2);
     const points = ({ name, lang: own, default: usual }) =>
       (/natural|neural/i.test(name) ? 60 : 0) + (/premium/i.test(name) ? 55 : 0) + (/enhanced/i.test(name) ? 45 : 0) +
       (/siri/i.test(name) ? 40 : 0) + (/google|online/i.test(name) ? 30 : 0) + (/samantha|ava|allison|daniel|karen|serena|carmit/i.test(name) ? 10 : 0) +
@@ -33,7 +32,6 @@ Arcade.voice = (() => {
   speech?.getVoices?.(); // browsers load the list after the first request
 
   // ---- Speaking -----------------------------------------------------------
-  let sound = null; // the audio context, made in a tap
   let queue = Promise.resolve();
   let round = 0; // goes up when speaking is interrupted
   let waiting = 0;
@@ -43,7 +41,7 @@ Arcade.voice = (() => {
     return new Promise((resolve) => {
       if (!speech) return resolve();
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = lang.replace('cmn', 'zh');
+      utterance.lang = lang;
       utterance.voice = bestVoice(lang) ?? null;
       // Some browsers forget to say that they are done.
       const timer = setTimeout(done, 4000 + text.length * 120);
@@ -54,20 +52,6 @@ Arcade.voice = (() => {
       stopNow = () => { speech.cancel(); done(); };
       utterance.onend = utterance.onerror = done;
       speech.speak(utterance);
-    });
-  }
-
-  async function playSound(base64) {
-    const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
-    const buffer = await sound.decodeAudioData(bytes.buffer);
-    await new Promise((resolve) => {
-      const source = sound.createBufferSource();
-      source.buffer = buffer;
-      source.connect(sound.destination);
-      const timer = setTimeout(resolve, buffer.duration * 1000 + 1000);
-      source.onended = () => { clearTimeout(timer); resolve(); };
-      stopNow = () => { source.stop(); resolve(); };
-      source.start();
     });
   }
 
@@ -142,9 +126,6 @@ Arcade.voice = (() => {
     /** Turns reading on. Call it from a tap: phones only speak after one. */
     enable() {
       voice.on = true;
-      const Context = window.AudioContext ?? window.webkitAudioContext;
-      if (!sound && Context) sound = new Context();
-      sound?.resume?.().catch(() => {});
       if (speech && !speech.speaking) speech.speak(new SpeechSynthesisUtterance(''));
     },
 
@@ -153,20 +134,14 @@ Arcade.voice = (() => {
       voice.interrupt();
     },
 
-    /** Reads a text aloud after what is already being read. getSound may resolve to an MP3 in base64, or to nothing. */
-    say(text, { lang = languageOf(text), getSound } = {}) {
+    /** Reads a text aloud after what is already being read. */
+    say(text, { lang = languageOf(text) } = {}) {
       if (!voice.on || !text) return;
       const mine = round;
-      const loading = sound && getSound ? getSound(lang).catch(() => '') : '';
       waiting++;
       if (waiting === 1) voice.onSpeaking?.(true);
       hush();
       queue = queue.then(async () => {
-        const base64 = await loading;
-        if (mine === round && base64) {
-          const played = await playSound(base64).then(() => true, () => false);
-          if (played) return;
-        }
         if (mine === round) await speakOnDevice(text, lang);
       }).catch(() => {}).then(() => {
         waiting--;

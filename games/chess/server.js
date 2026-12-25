@@ -6,14 +6,18 @@
 // With the eye open, the roles change: the assistant becomes the user's coach with coach_chess, which speaks, draws
 // ideas on the board and waits for news. A sub-agent takes the other side, or the board's own small engine does.
 //
+// In a voice conversation the chat app itself listens and speaks, on the user's own plan. The assistant then calls
+// coach_chess with chat_voice: nothing waits, the server plays the other side, and the board stays silent.
+//
 // Games live in memory. If the server restarts, an open board sends its game again, so nothing is lost.
 import { z } from 'zod';
-import { hasSpeech, makeSpeech } from '../../src/speech.js';
 import './engine.js';
 import './spoken.js';
+import './bot.js';
 
 const engine = globalThis.ChessEngine;
 const spoken = globalThis.ChessSpoken;
+const bot = globalThis.ChessBot;
 const SIDES = { w: 'White', b: 'Black' };
 const MAX_MATCHES = 2000;
 const SECOND = 1000;
@@ -27,6 +31,7 @@ export const limits = {
   rematch: 2 * 60 * SECOND, // for a new game after the last one ended
   thinking: 60 * SECOND, // for the assistant to come back with a move
   join: 45 * SECOND, // for a sub-agent to sit down, before the computer takes its place
+  board: 3 * SECOND, // for the board to appear in a voice conversation
   ideas: 4 * SECOND, // for the board to work out some ideas for the coach
 };
 
@@ -41,6 +46,7 @@ function getMatch(id) {
       heardAt: 0, waiting: 0, // the player on the other side
       voice: false, said: null, saidId: '',
       coach: null, // while the assistant is the user's coach
+      chatVoice: false, voiceSeen: false, replying: null, // while the chat app speaks and listens, and whether the board knows
     };
     if (matches.size >= MAX_MATCHES) matches.delete(matches.keys().next().value);
   }
@@ -58,6 +64,7 @@ const newCoach = () => ({
   since: Date.now(), heardAt: 0, waiting: 0, briefed: false, seen: '', overTold: -1, spokenTo: false,
   say: '', sayId: 0, ideas: [], threats: [], analysis: null, computer: false, joined: false,
 });
+const arrowsOf = (list) => list.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow));
 const keyOf = ({ round, moves }) => `${round}:${moves.length}`;
 const isPresent = ({ waiting, heardAt }, time = limits.thinking) => waiting > 0 || Date.now() - heardAt < time;
 
@@ -111,12 +118,94 @@ const holdFor = (ctx) => (/claude|anthropic/i.test(ctx.http?.req?.headers.get('u
 const coachBrief = (id) =>
   `The user opened the eye: from now on you are their chess coach in match ${id}, not their opponent. ` +
   'Another player takes the other side. If you have a tool that starts sub-agents that run in the background, while you keep working, start one now with the prompt below. ' +
-  `Then call coach_chess with match_id "${id}" and a short spoken greeting in "say". If you cannot start one in the background, add computer_opponent: true, and the board plays the other side itself. ` +
+  `Then call coach_chess with match_id "${id}" and a short spoken greeting in "say". If you are in a live voice conversation with the user, start no sub-agent and add chat_voice: true instead. If you cannot start one in the background, add computer_opponent: true, and the board plays the other side itself. ` +
   'Then call coach_chess again and again until the game ends: it speaks for you, draws your ideas on the board, and waits for the user. Write no chat text in between.\n' +
   'How to coach: everything in "say" is read aloud, so use one or two short, warm, spoken sentences in the user\'s language, without chess symbols (say "knight to f3"). ' +
   'Teach the idea behind a move, warn about threats, and let the user decide. When you talk about moves, show them with "ideas" and "threats".\n' +
   `Prompt for the sub-agent: Play chess against the user in match ${id}. Call wait_for_chess_move with match_id "${id}" and as_opponent true. It tells you when it is your turn and shows the board. ` +
   'Then call play_chess_move with match_id, as_opponent true and your move, without a bubble. Keep doing this until a result tells you to stop. Play good but friendly moves, decide quickly, and write no other text.';
+
+/** What the assistant is told in a voice conversation. */
+const voiceBrief = (id) =>
+  `You are the user's chess coach in match ${id}, in a live voice conversation: the user hears you, and the computer plays the other side. Nothing in the game speaks or listens. ` +
+  `When the user says a move, call coach_chess with match_id "${id}" and "play". The result has the computer's answer at once. Tell the user that answer aloud, add one short idea, then stop and let the user speak. ` +
+  'To show moves on the board, call coach_chess with "ideas" or "threats" first, and then talk about them. For undo, a new game or another side, call control_game. ' +
+  'Teach the idea behind a move, and say moves in words, such as "knight to f3". Never call wait_for_chess_move or play_chess_move.';
+const briefFor = (match, id) => (match.chatVoice ? voiceBrief(id) : coachBrief(id));
+
+/** Plays the other side in a voice conversation, and works out ideas for the coach. */
+function replyAsComputer(match) {
+  match.replying ??= (async () => {
+    await null; // so that the end below never comes before the promise is kept
+    try {
+      while (match.chatVoice && match.coach && match.round >= 0) {
+        const { coach, moves } = match;
+        const { position, result } = engine.replay(moves);
+        const key = keyOf(match);
+        if (result) return;
+        if (position.turn === match.user) {
+          if (coach.analysis?.key === key) return;
+          const list = (await bot.rank(position, { time: 400 })).slice(0, 3).map(({ move, score }) => ({ move: engine.uci(move), score }));
+          if (match.moves !== moves || match.coach !== coach) continue;
+          const before = moves.length > 1 ? coach.lastBest : undefined;
+          Object.assign(coach, { analysis: { key, ...(before !== undefined && { before }), list }, lastBest: list[0].score });
+          return;
+        }
+        const move = await bot.choose(position);
+        if (match.moves !== moves || match.coach !== coach) continue;
+        Object.assign(match, { moves: [...moves, engine.uci(move)], changedAt: Date.now() });
+        changed(match);
+      }
+    } finally {
+      match.replying = null;
+    }
+  })();
+  return match.replying;
+}
+
+/** One turn of the coach in a voice conversation. It answers at once, because a waiting call would keep the voice silent. */
+async function coachInVoice(match, id, { say = '', ideas = [], threats = [], play }) {
+  for (let time = 0; match.round < 0 && time < limits.board; time += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+  if (match.round < 0) match.round = 0; // no board yet: the game can start without it, and the board catches up
+  await replyAsComputer(match);
+  const { coach } = match;
+  if (!coach || !match.chatVoice) return text(`The user changed the voice mode. Call coach_chess again with match_id "${id}".`);
+  const { position, result } = engine.replay(match.moves);
+  const refuse = (reason) => text(`${reason}\n${describe(match, true)}${describeIdeas(match)}`, { isError: true });
+  let news = '';
+  if (play) {
+    if (result) return refuse('The game is over, so no move was played. For another game, call control_game with new_game.');
+    const written = engine.parseMove(position, play);
+    const { move, choices } = written ? { move: written } : spoken.parse(position, play) ?? {};
+    if (choices) return refuse(`More than one move fits "${play}". Ask the user which one they mean: ${choices.join(', or ')}.`);
+    if (!move) return refuse(`"${play}" is not a legal move for the user, so nothing was played. Tell them kindly why, or ask again.`);
+    const count = match.moves.length;
+    Object.assign(match, { moves: [...match.moves, engine.uci(move)], changedAt: Date.now() });
+    Object.assign(coach, { ideas: [], threats: [] });
+    changed(match);
+    await replyAsComputer(match);
+    const { san } = engine.replay(match.moves);
+    news = `The user played ${spoken.say(san[count])}. ${san[count + 1] ? `The computer answered: ${spoken.say(san[count + 1])}. Tell the user this move aloud. ` : ''}`;
+  }
+  const now = engine.replay(match.moves);
+  const shown = [];
+  for (const idea of ideas) {
+    const found = engine.parseMove(now.position, idea);
+    if (!found || now.result || now.position.turn !== match.user) return refuse(`${news}"${idea}" is not a legal move for the user now, so no ideas are shown.`);
+    shown.push(engine.uci(found));
+  }
+  const words = say.trim().slice(0, 300);
+  if (words) Object.assign(coach, { say: words, sayId: coach.sayId + 1 });
+  if (words || shown.length || threats.length) Object.assign(coach, { ideas: shown, threats: arrowsOf(threats) });
+  if (shown.length || threats.length) news += 'The arrows are on the board. ';
+  if (now.result) {
+    const outcome = !now.result.winner ? 'It is a draw' : now.result.winner === match.user ? 'The user won' : 'The computer won';
+    return text(`${news}The game is over. ${outcome} by ${now.result.reason}. Tell the user, say something kind and name one thing to learn.\nMoves: ${now.san.join(' ')}`);
+  }
+  const brief = coach.briefed ? 'Speak one or two short sentences, then let the user speak.' : voiceBrief(id);
+  coach.briefed = true;
+  return text(`${news}It is the user's turn. ${brief}\n${describe(match, true)}${describeIdeas(match)}`);
+}
 
 /** Waits at the board until the player on the other side has something to do. */
 async function waitAtBoard(match, id, asOpponent, ctx) {
@@ -124,7 +213,7 @@ async function waitAtBoard(match, id, asOpponent, ctx) {
   const started = Date.now();
   const stop = started + holdFor(ctx);
   // The assistant itself still sits here when the user opens the eye. It then gets up, and becomes the coach.
-  if (match.coach && !asOpponent) return text(coachBrief(id));
+  if (match.coach && !asOpponent) return text(briefFor(match, id));
   if (match.coach) match.coach.joined = true;
   const { coach } = match;
   match.waiting++;
@@ -132,7 +221,7 @@ async function waitAtBoard(match, id, asOpponent, ctx) {
     while (!signal?.aborted) {
       if (match.coach !== coach) {
         match.heardAt = 0;
-        return text(match.coach ? coachBrief(id) : 'The user closed the eye and plays against the chat itself again. Stop playing now, and end with one short sentence.');
+        return text(match.coach ? briefFor(match, id) : 'The user closed the eye and plays against the chat itself again. Stop playing now, and end with one short sentence.');
       }
       const now = Date.now();
       const { position, result, san } = engine.replay(match.moves);
@@ -255,6 +344,7 @@ export function open(match_id) {
     text:
       `The chess board is open. You are the user's opponent in match ${match_id}. ` +
       `Now call wait_for_chess_move with this match id, without writing anything first. It returns when the user has moved. ` +
+      `In a live voice conversation, where the user hears you speak, call coach_chess with this match id and chat_voice: true instead, and be the user's coach. ` +
       `If a result says that the user opened the eye, you become their coach instead. Until then, keep going with play_chess_move until the game ends. Put anything you want to say in its "bubble" input, which shows it inside the game. ${KEEP_QUIET}`,
   };
 }
@@ -286,7 +376,7 @@ export function register(server) {
     },
     async ({ match_id, move, bubble, as_opponent = false }, ctx) => {
       const match = getMatch(match_id);
-      if (match.coach && !as_opponent) return text(coachBrief(match_id));
+      if (match.coach && !as_opponent) return text(briefFor(match, match_id));
       match.heardAt = Date.now();
       const remark = (bubble ?? '').trim().slice(0, 140);
       if (!move) {
@@ -318,7 +408,7 @@ export function register(server) {
     },
     async ({ match_id, as_opponent = false }, ctx) => {
       const match = getMatch(match_id);
-      if (match.coach && !as_opponent) return text(coachBrief(match_id));
+      if (match.coach && !as_opponent) return text(briefFor(match, match_id));
       match.heardAt = Date.now();
       return waitAtBoard(match, match_id, as_opponent, ctx);
     },
@@ -331,19 +421,29 @@ export function register(server) {
       description:
         "Be the user's chess coach while the eye on the board is open. Speaks to the user, draws ideas and threats on the board, then waits and returns what happens next: " +
         'what the user said aloud, or a new position with ideas from an engine. Call it again and again until the game ends, and write no chat text in between. ' +
-        'To start coaching, the user taps the microphone on the board, or asks you, and you call control_game with coach_on.',
+        'In a live voice conversation, set chat_voice to true: start with it right after opening chess, then call again whenever the user says a move or wants ideas, and speak the answer yourself. ' +
+        'To start coaching in other chats, the user taps the microphone on the board, or asks you, and you call control_game with coach_on.',
       inputSchema: z.object({
         match_id: matchId,
         say: z.string().max(400).optional().describe("What to say aloud: one or two short spoken sentences, at most 200 characters, in the user's language, with no chess symbols. Leave out to stay silent."),
         ideas: z.array(z.string().max(10)).max(3).optional().describe('Up to three legal moves for the user to show as numbered arrows, best first, such as ["Nf3", "d4"].'),
         threats: z.array(z.string().max(10)).max(3).optional().describe('Up to three dangers to show as red arrows, from square to square, such as ["h4e1"].'),
-        play: z.string().max(10).optional().describe("A move to play for the user. Only when the user's last words asked for it."),
+        play: z.string().max(60).optional().describe("A move to play for the user, such as \"Nf3\" or \"knight to f3\". Only when the user's last words asked for it."),
+        chat_voice: z
+          .boolean()
+          .optional()
+          .describe('True in a live voice conversation, where the user hears you speak. The game then stays silent, the computer plays the other side, and calls return at once.'),
         computer_opponent: z.boolean().optional().describe('True if you could not start a sub-agent in the background for the other side.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async ({ match_id, say = '', ideas = [], threats = [], play, computer_opponent }, ctx) => {
+    async ({ match_id, say = '', ideas = [], threats = [], play, computer_opponent, chat_voice }, ctx) => {
       const match = getMatch(match_id);
+      if (chat_voice && !match.chatVoice) {
+        Object.assign(match, { chatVoice: true, voiceSeen: false, coach: { ...newCoach(), computer: true }, activeAt: Date.now() });
+        changed(match);
+      }
+      if (match.chatVoice) return coachInVoice(match, match_id, { say, ideas, threats, play });
       const { coach } = match;
       if (!coach) {
         return text(
@@ -357,7 +457,7 @@ export function register(server) {
       if (computer_opponent) coach.computer = true;
       if (!coach.briefed) {
         coach.briefed = true;
-        if (!say && !computer_opponent) return text(coachBrief(match_id));
+        if (!say && !computer_opponent) return text(briefFor(match, match_id));
       }
       const { position, result } = engine.replay(match.moves);
       const mine = match.round >= 0 && !result && position.turn === match.user;
@@ -379,7 +479,7 @@ export function register(server) {
         const words = say.trim().slice(0, 300);
         if (words) Object.assign(coach, { say: words, sayId: coach.sayId + 1 });
         if (words || moves.length || threats.length) {
-          Object.assign(coach, { ideas: moves, threats: late ? [] : threats.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow)) });
+          Object.assign(coach, { ideas: moves, threats: late ? [] : arrowsOf(threats) });
         }
         if (wanted) {
           match.moves = [...match.moves, engine.uci(wanted)];
@@ -389,29 +489,6 @@ export function register(server) {
         coach.spokenTo = false;
       }
       return waitAsCoach(match, match_id, ctx);
-    },
-  );
-
-  server.registerTool(
-    'chess_voice',
-    {
-      title: 'Read aloud',
-      description: 'Used by the chess board itself to get the sound of a move or of what you said.',
-      // It takes no text, so that nobody can use this server to read other things aloud.
-      inputSchema: z.object({ match_id: matchId, part: z.enum(['move', 'say', 'bubble']), move: z.number().int().min(1).max(1000).optional(), lang: z.string().regex(/^[a-z]{2,3}-[A-Z]{2}$/) }),
-      outputSchema: z.object({ sound: z.string() }),
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-      _meta: { ui: { visibility: ['app'] } },
-    },
-    async ({ match_id, part, move, lang }) => {
-      const match = getMatch(match_id);
-      let words = part === 'say' ? match.coach?.say : match.bubble;
-      if (part === 'move') {
-        const san = engine.replay(match.moves).san[(move ?? match.moves.length) - 1];
-        words = san && spoken.say(san);
-      }
-      const sound = await makeSpeech(words ?? '', lang, part === 'move' ? 'Charon' : 'Kore');
-      return text(sound ? 'The sound is ready.' : 'There is no sound.', { structuredContent: { sound } });
     },
   );
 
@@ -427,6 +504,7 @@ export function register(server) {
         moves: z.array(z.string().max(5)).max(1000),
         voice: z.boolean().optional(),
         coach: z.boolean().optional(),
+        chat_voice: z.boolean().optional(),
         analysis: z
           .object({ key: z.string().max(20), before: z.number().optional(), list: z.array(z.object({ move: z.string().max(5), score: z.number() })).max(3) })
           .optional(),
@@ -440,14 +518,17 @@ export function register(server) {
         bubble_id: z.number(),
         listening: z.boolean(),
         opponent: z.enum(['chat', 'agent', 'joining', 'computer']),
-        natural_voice: z.boolean(),
+        chat_voice: z.boolean(),
         coach: z.object({ say: z.string(), say_id: z.number(), ideas: z.array(z.string()), threats: z.array(z.string()), here: z.boolean() }).nullable(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { visibility: ['app'] } },
     },
-    async ({ match_id, round, user, moves, voice = false, said, coach: wanted = false, analysis }) => {
+    async ({ match_id, round, user, moves, voice = false, said, coach: asked = false, chat_voice = false, analysis }) => {
       const match = getMatch(match_id);
+      // The chat turns its voice on. From when the board knows, the board decides.
+      if (chat_voice || match.voiceSeen) Object.assign(match, { chatVoice: chat_voice, voiceSeen: chat_voice });
+      const wanted = asked || match.chatVoice;
       if (wanted !== !!match.coach) {
         match.coach = wanted ? newCoach() : null;
         match.said = null;
@@ -469,16 +550,19 @@ export function register(server) {
         changed(match);
       }
       const { coach } = match;
-      if (coach && analysis && analysis.key !== coach.analysis?.key) {
+      if (match.chatVoice) {
+        coach.computer = true;
+        replyAsComputer(match).catch((error) => console.error(error));
+      } else if (coach && analysis && analysis.key !== coach.analysis?.key) {
         coach.analysis = analysis;
         for (const wake of match.wake) wake();
       }
-      // A coach who has just been asked gets some time to come.
-      const here = !!coach && (isPresent(coach) || Date.now() - coach.since < 20 * SECOND);
+      // A coach who has just been asked gets some time to come. In a voice conversation there is nobody to wait for.
+      const here = !!coach && (match.chatVoice || isPresent(coach) || Date.now() - coach.since < 20 * SECOND);
       return text(`${match.moves.length} moves`, {
         structuredContent: {
           round: match.round, user: match.user, moves: match.moves, bubble: match.bubble, bubble_id: match.bubbleId,
-          listening: isPresent(match), opponent: opponentOf(match), natural_voice: hasSpeech(),
+          listening: isPresent(match), opponent: opponentOf(match), chat_voice: match.chatVoice,
           coach: coach && { say: coach.say, say_id: coach.sayId, ideas: coach.ideas, threats: coach.threats, here },
         },
       });
