@@ -182,9 +182,9 @@ globalThis.ChessEngine = (() => {
     return !pieces.length || (pieces.length === 1 && 'bn'.includes(pieces[0]));
   }
 
-  /** Replays a list of moves. Returns null if any of them is not legal. */
-  function replay(moves) {
-    let position = fromFen(START);
+  /** Replays a list of moves, from the start or from another position. Returns null if any of them is not legal. */
+  function replay(moves, fen = START) {
+    let position = fromFen(fen);
     const san = [];
     const seen = new Map();
     const count = () => {
@@ -210,5 +210,5 @@ globalThis.ChessEngine = (() => {
     return { position, legal, san, result, check: inCheck(position) };
   }
 
-  return { fromFen, toFen, legalMoves, apply, toSan, parseMove, replay, uci, name, colour, other };
+  return { START, fromFen, toFen, legalMoves, inCheck, apply, toSan, parseMove, replay, uci, name, colour, other };
 })();

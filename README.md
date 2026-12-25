@@ -9,7 +9,8 @@ Claude, ChatGPT and other chat apps that support it.
 ## Games
 
 - **Solitaire:** classic Klondike for one player.
-- **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
+- **Chess:** play with the chat as your coach, your opponent or your partner, or watch engines play. With puzzles, openings
+  to learn, a review after the game, and play against a friend. Made for the voice conversation of your chat app.
 - **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
   plays for empty seats.
 - **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
@@ -20,14 +21,13 @@ Claude, ChatGPT and other chat apps that support it.
 | Tool | Input | What it does |
 | --- | --- | --- |
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
-| `get_game_widget` | `game_id` | Opens a playable game in the chat. |
+| `get_game_widget` | `game_id`, `voice` (optional) | Opens a playable game in the chat. For a game with `"voice": true` in its `game.json`, the chat first asks if the user wants voice, and remembers a no. |
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
-| `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
-| `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
+| `chess_…` | `match_id`, … | Seven tools for chess: state, move, analyze, show, autoplay, control and practice. See [docs/chess.md](docs/chess.md). |
+| `sync_chess` | `match_id`, `rev`, `change` | Used by the chess board only. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
 
 ## Run it locally
 
@@ -112,21 +112,11 @@ every new version, so a refreshed app never shows an old page.
   -> the frame receives the game id and starts that game
 ```
 
-Solitaire runs entirely in the frame. In chess, the assistant stays at the board, so a whole game fits in one chat turn:
+Solitaire runs entirely in the frame. Chess and bridge run on the server, and the board in the frame draws them.
 
-```
-get_game_widget opens the board, and the assistant calls wait_for_chess_move
-  -> the user moves, and the board sends the move with sync_chess_match
-  -> the waiting call returns the move and the position
-  -> the assistant calls play_chess_move, which plays, shows a bubble and waits for the next move
-```
-
-No chat messages are sent, so there is nothing to approve for each move. If the user is away for ten minutes, the
-assistant leaves. The board then shows a **Call the chat** button, which does send one message.
-
-Chess games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
+Their games are kept in the server's memory, with no accounts or database. After a restart, an open board sends its
 game again. This needs one running server, such as a Render service. On Vercel, requests can reach different
-instances, so chess would need shared storage there.
+instances, so these games would need shared storage there.
 
 ```
 api/mcp.js        Vercel entry point
@@ -139,6 +129,10 @@ scripts/          Local server, stdio server, setup, preview and smoke test
 browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
+
+## Chess
+
+How chess works, why it is built this way, and what it cannot do yet: [docs/chess.md](docs/chess.md).
 
 ## Bridge with sub-agents
 

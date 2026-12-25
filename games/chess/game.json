@@ -1,15 +1,36 @@
 {
   "title": "Chess",
-  "description": "Play chess against the chat. You move on the board and the assistant answers with its own move.",
-  "tags": ["board", "board game", "strategy", "classic", "versus", "against the assistant", "two player"],
-  "players": "1 against the chat",
-  "howToPlay": "You are the user's opponent. Call wait_for_chess_move, then play_chess_move after each move by the user.",
+  "description": "Play chess with the chat: as your coach, your opponent or your partner. Watch engines, solve puzzles and learn openings. Made for voice.",
+  "tags": [
+    "board",
+    "board game",
+    "strategy",
+    "classic",
+    "versus",
+    "coach",
+    "learn",
+    "puzzle",
+    "voice",
+    "two player"
+  ],
+  "players": "1, or 2 with a friend",
+  "howToPlay": "An engine plays against the user, and you are the coach. Use the chess tools.",
+  "voice": true,
   "needsChat": true,
-  "actions": {
-    "new_game": "Start a new game with the same sides",
-    "play_white": "Start a new game in which the user plays White",
-    "play_black": "Start a new game in which the user plays Black"
-  },
-  "scripts": ["engine.js", "pieces.js", "game.js"],
-  "styles": ["style.css"]
+  "actions": {},
+  "scripts": [
+    "engine.js",
+    "insight.js",
+    "bot.js",
+    "brain.js",
+    "match.js",
+    "openings.js",
+    "puzzles.js",
+    "session.js",
+    "pieces.js",
+    "game.js"
+  ],
+  "styles": [
+    "style.css"
+  ]
 }

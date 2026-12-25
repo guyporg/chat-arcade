@@ -21,7 +21,7 @@ const call = (name, args) => rpc('tools/call', { name, arguments: args });
 
 test('lists the tools, and links the widget to its page', async () => {
   const { tools } = await rpc('tools/list');
-  assert.deepEqual(tools.map(({ name }) => name).sort(), ['control_game', 'get_game_widget', 'play_bridge', 'play_chess_move', 'search_games', 'sync_bridge', 'sync_chess_match', 'sync_game', 'wait_for_chess_move']);
+  assert.deepEqual(tools.map(({ name }) => name).sort(), ['chess_analyze', 'chess_autoplay', 'chess_control', 'chess_move', 'chess_practice', 'chess_show', 'chess_state', 'control_game', 'get_game_widget', 'play_bridge', 'search_games', 'sync_bridge', 'sync_chess', 'sync_game']);
   const { resourceUri } = tools.find(({ name }) => name === 'get_game_widget')._meta.ui;
   const { contents } = await rpc('resources/read', { uri: resourceUri });
   assert.equal(contents[0].mimeType, 'text/html;profile=mcp-app');
@@ -46,6 +46,21 @@ test('get_game_widget opens a known game and explains an unknown one', async () 
   const bad = await call('get_game_widget', { game_id: 'nope' });
   assert.ok(bad.isError);
   assert.match(bad.content[0].text, /solitaire/);
+});
+
+test('the chat asks about voice before it opens chess, and remembers a no', async () => {
+  const { tools } = await rpc('tools/list');
+  const { description } = tools.find(({ name }) => name === 'get_game_widget');
+  for (const text of [description, (await call('search_games', { query: 'chess' })).content[0].text]) assert.match(text, /recommended for Chess.*BEFORE you open.*save to your memory/s);
+  assert.doesNotMatch((await call('search_games', { query: 'klondike' })).content[0].text, /voice/i);
+
+  const open = (args) => call('get_game_widget', { game_id: 'chess', ...args });
+  const no = await open({ voice: 'declined' });
+  assert.equal(no.structuredContent.voice, 'declined');
+  assert.match(no.content[0].text, /do not suggest it/);
+  assert.match((await open({ voice: 'on' })).content[0].text, /can start Voice/);
+  assert.match((await open()).content[0].text, /suggest once/, 'a chat that forgot to ask can still do it');
+  assert.equal((await call('get_game_widget', { game_id: 'solitaire', voice: 'declined' })).structuredContent.voice, undefined);
 });
 
 test('the assistant controls an open game, and hears how it went', async () => {
