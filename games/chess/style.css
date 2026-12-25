@@ -32,8 +32,16 @@
 .chess .mic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -2px -8px -2px 0; padding: 0; border-color: transparent; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .chess .mic:hover { background: var(--accent); opacity: .88; }
 .chess .mic[hidden] { display: none; }
-.chess .mic.hearing { background: #c22f36; color: #fff; animation: chess-mic 1.4s infinite; }
-@keyframes chess-mic { 50% { box-shadow: 0 0 0 6px rgb(194 47 54 / .3); } }
+.chess .who[hidden], .chess .eye[hidden] { display: none; }
+.chess .eye { flex: none; display: block; width: var(--eye); height: var(--eye); padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; }
+.chess .eye canvas { display: block; }
+.chess .arrows { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; }
+.chess .arrows g { opacity: .88; animation: chess-arrow .35s ease-out; }
+.chess .arrows .idea { fill: #1f6fd6; }
+.chess .arrows .threat { fill: #cf2f3d; }
+.chess .arrows circle { stroke: #fff; stroke-width: .035; }
+.chess .arrows text { fill: #fff; font-size: .27px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+@keyframes chess-arrow { from { opacity: 0; } }
 .chess .chat { display: flex; align-items: center; gap: 12px; height: 72px; margin-bottom: 8px; }
 .chess .who { flex: none; font-size: 12px; line-height: 16px; text-align: center; color: var(--ink-soft); }
 .chess .face { position: relative; display: block; width: 44px; height: 44px; margin-bottom: 2px; border-radius: 50%; background: var(--board-dark); }
@@ -55,5 +63,11 @@
 .chess .bubble i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); opacity: .3; animation: chess-dot 1.2s infinite; }
 .chess .bubble i:nth-child(2) { animation-delay: .2s; }
 .chess .bubble i:nth-child(3) { animation-delay: .4s; }
+.chess .bubble.longer { font-size: 13px; line-height: 16px; }
+.chess.coached .chat { height: var(--eye); }
+.chess.coached .bubble { max-height: 100%; overflow-y: auto; }
+.chess.coached.wide .chat { flex-direction: column; align-items: center; height: auto; min-height: 0; gap: 10px; }
+.chess.coached.wide .bubble { max-height: 150px; border-radius: 16px; }
+.chess.coached.wide .info { align-self: end; }
 @keyframes chess-dot { 30% { opacity: .85; } 60% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .chess .bubble i { animation: none; opacity: .55; } .chess .mic.hearing { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .chess .arrows g { animation: none; } .chess .bubble i { animation: none; opacity: .55; } }

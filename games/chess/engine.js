@@ -210,5 +210,5 @@ globalThis.ChessEngine = (() => {
     return { position, legal, san, result, check: inCheck(position) };
   }
 
-  return { fromFen, toFen, legalMoves, apply, toSan, parseMove, replay, uci, name, colour, other };
+  return { fromFen, toFen, legalMoves, inCheck, apply, toSan, parseMove, replay, uci, name, colour, other };
 })();

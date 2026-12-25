@@ -10,7 +10,7 @@ Claude, ChatGPT and other chat apps that support it.
 
 - **Solitaire:** classic Klondike for one player.
 - **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
-  You can also play by voice.
+  Or tap the microphone: the chat becomes your coach, by voice, and someone else plays the other side.
 - **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
   plays for empty seats.
 - **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
@@ -25,10 +25,12 @@ Claude, ChatGPT and other chat apps that support it.
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
 | `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, says something in a bubble, or both, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
+| `coach_chess` | `match_id`, `say`, `ideas`, `threats`, `play` | The assistant coaches the user: speaks, draws on the board, and waits for news. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said` | Used by the board only, to exchange moves and pass on what the user said. |
+| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said`, `coach`, `analysis` | Used by the board only, to exchange moves, words and ideas. |
+| `chess_voice` | `match_id`, `part`, `move`, `lang` | Used by the board only, to get a natural voice. |
 
 ## Run it locally
 
@@ -141,17 +143,28 @@ browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
 
-## Chess by voice (proof of concept)
+## Chess with a coach: the eye (proof of concept)
 
-The microphone button on the chess board listens once. A move, such as "knight to f3", is played at once. Anything else,
-such as "why did you do that?", goes to the assistant through the waiting tool call. From then on the board reads the
-assistant's moves and remarks aloud. The user can ask the chat to stop or start that (`voice_off`, `voice_on`).
+The microphone button on the chess board grows into an eye, and the roles change. The assistant becomes the user's
+coach. A sub-agent plays the other side if the assistant can start one in the background, and otherwise the small engine
+in the page does (`games/chess/bot.js`).
 
-- `widget/voice.js` uses the browser's own speech recognition and voices, so it needs no key. The browser may send the
-  sound to its maker's speech service. The Chat Arcade server only gets the text.
-- Moves are heard in English. Remarks are read in the language they are written in, if the device has a voice for it.
-- The page asks the chat app for the microphone (`_meta.ui.permissions`). If the app or browser refuses, the button
-  opens a text field, where the user can type or use the keyboard's dictation. Answers are still read aloud.
+- **Always listening.** While the eye is open, a move such as "knight to f3" is played at once. "Take that back", "new
+  game" and "play the second one" work too. Everything else goes to the coach. A tap closes the eye and the microphone.
+- **The coach** stays in `coach_chess`. It speaks, shows ideas as numbered blue arrows and threats as red ones, and gets
+  the user's words, each new position and the engine's estimates.
+- **The eye** shows its state: listening, hearing, thinking, speaking or closed (`widget/eye.js`).
+
+`widget/voice.js` uses the browser's speech recognition, and goes deaf while the game speaks. The browser may send the
+sound to its maker's speech service. The Chat Arcade server only gets text. Moves are heard in English. If the chat app
+or browser refuses the microphone, the user can type, or dictate with the keyboard.
+
+### Natural voices
+
+Without any setup, the game picks the best voice on the device. For the same natural voice everywhere, set
+`GOOGLE_TTS_KEY` on the server: a Google Cloud API key that is restricted to the Cloud Text-to-Speech API. The texts that
+are read aloud then go to Google. `SPEECH_LETTERS_PER_DAY` (30,000 by default, about 900,000 a month) limits the use over
+all players. After that, the device voice takes over until the next day.
 
 ## Bridge with sub-agents
 

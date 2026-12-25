@@ -11,9 +11,12 @@ globalThis.ChessSpoken = (() => {
   const RANKS = lookup({ 1: '1 one won', 2: '2 two to too', 3: '3 three tree free', 4: '4 four for fore', 5: '5 five', 6: '6 six', 7: '7 seven', 8: '8 eight ate' });
   const TAKES = /^(x|takes?|taking|captures?|eats?)$/;
   // Someone who asks about a move does not want to play it.
-  const QUESTION = /\?|\b(should|why|what|whats|how|could|can|would|is|are|do|does|did|if|think|best|help|explain|hint|not|dont)\b/;
+  const QUESTION = /\?|\b(should|why|what|whats|how|could|can|would|is|are|do|does|did|if|think|best|help|explain|hint|not|dont|maybe|perhaps|lets|wonder|thinking|like|instead)\b/;
 
-  /** Turns the words into a list of pieces, squares, files, ranks and "takes". */
+  // Words that may stand around a move. Any other word means that the user is talking, not moving.
+  const SMALL = /^(the|a|an|to|on|at|with|by|and|then|now|ok|okay|please|play|move|moves|go|goes|my|i|ill|im|want|side|from|promote|promotes|promoting|becomes|into|square|check|checkmate|mate)$/;
+
+  /** Turns the words into a list of pieces, squares, files, ranks and "takes". Returns null if other words are left. */
   function read(words) {
     const isSquare = (i) => /^[a-h][1-8]$/.test(words[i] ?? '') || (FILES.has(words[i]) && RANKS.has(words[i + 1]));
     const parts = [];
@@ -30,6 +33,7 @@ globalThis.ChessSpoken = (() => {
         i++;
       } else if (/^[a-h]$/.test(word) && (TAKES.test(next ?? '') || /^too?$/.test(next ?? '') || isSquare(i + 1))) add('file', word);
       else if (/^[1-8]$/.test(word)) add('rank', word);
+      else if (!SMALL.test(word)) return null;
     }
     return parts;
   }
@@ -51,15 +55,16 @@ globalThis.ChessSpoken = (() => {
     const legal = engine.legalMoves(position);
     const kindOf = (move) => position.board[move.from].toLowerCase();
     const isCastling = (move) => kindOf(move) === 'k' && Math.abs(move.to - move.from) === 2;
-    const parts = read(words);
-    const squares = parts.filter(({ type }) => type === 'square').map(({ value }) => value);
-    const said = words.join(' ');
-
-    if (/\bcast(le|les|ling)\b/.test(said) && !squares.length) {
-      const long = /\b(queen|queens|queenside|long)\b/.test(said);
-      const short = /\b(king|kings|kingside|short)\b/.test(said);
+    const castling = words.filter((word) => !/^(castles?|castling|queens?|queenside|long|kings?|kingside|short|side|s)$/.test(word));
+    if (castling.length < words.length && /\bcast(le|les|ling)\b/.test(words.join(' ')) && castling.every((word) => SMALL.test(word))) {
+      const long = words.some((word) => /^(queens?|queenside|long)$/.test(word));
+      const short = words.some((word) => /^(kings?|kingside|short)$/.test(word));
       return decide(legal.filter((move) => isCastling(move) && (long ? move.to < move.from : !short || move.to > move.from)));
     }
+
+    const parts = read(words);
+    if (!parts) return null;
+    const squares = parts.filter(({ type }) => type === 'square').map(({ value }) => value);
 
     const end = parts.findLastIndex(({ type }) => type === 'square');
     const before = end < 0 ? parts : parts.slice(0, end);
@@ -93,6 +98,19 @@ globalThis.ChessSpoken = (() => {
     }
   }
 
+  const ORDER = { first: 0, one: 0, 1: 0, best: 0, second: 1, two: 1, 2: 1, third: 2, three: 2, 3: 2 };
+
+  /** Finds a wish that the board can fulfil by itself: { undo }, { new_game }, { sleep } or { idea: 0 }, the first arrow. */
+  function wish(text) {
+    const words = text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+    if (/^(please )?(undo|undo (that|it|my move|the move)|go back|take (that|it) back|take back( my| the| that)?( last)?( move)?)( please)?$/.test(words)) return { undo: true };
+    if (/^(please )?(start |play )?(a )?new game( please)?$/.test(words)) return { new_game: true };
+    if (/^(stop listening|close your eye|go to sleep)$/.test(words)) return { sleep: true };
+    const idea = /^(?:ok |okay )?(?:play|do|take|choose|go with|lets play|lets do)? ?(?:the |idea |number |arrow )*(first|second|third|best|one|two|three|[123])(?: one| idea| move| arrow)?$/.exec(words);
+    if (idea) return { idea: ORDER[idea[1]] };
+    return /^(ok |okay )?(play|do) (it|that|that one|this)$/.test(words) ? { idea: 0 } : null;
+  }
+
   const NAMES = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
 
   /** The words for a written move: "Nxf6+" becomes "Knight takes F 6, check". */
@@ -106,5 +124,5 @@ globalThis.ChessSpoken = (() => {
     return words[0].toUpperCase() + words.slice(1) + ending;
   }
 
-  return { parse, say };
+  return { parse, say, wish };
 })();

@@ -112,61 +112,87 @@ test('a move in chess reaches the chat, and its answer reaches the board', async
 /** Stands in for the microphone and the voice of a device. */
 const fakeVoice = () => {
   window.spoken = [];
-  Object.defineProperty(window, 'speechSynthesis', { value: { speaking: false, cancel() {}, speak: ({ text }) => { if (text) window.spoken.push(text); } } });
+  window.ears = 0;
+  Object.defineProperty(window, 'speechSynthesis', {
+    value: { speaking: false, cancel() {}, getVoices: () => [{ name: 'Fred', lang: 'en-US' }, { name: 'Ava (Premium)', lang: 'en-US' }, { name: 'Samantha', lang: 'en-US' }], speak(utterance) {
+      if (utterance.text) window.spoken.push({ text: utterance.text, voice: utterance.voice?.name, ears: window.ears });
+      setTimeout(() => utterance.onend?.(), 30);
+    } },
+  });
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
   window.SpeechRecognition = class {
     start() {
-      window.hear = (...guesses) => {
-        this.onresult({ results: [guesses.map((transcript) => ({ transcript }))] });
-        this.onend();
-      };
+      window.ears++;
+      window.hear = (...guesses) => this.onresult({ resultIndex: 0, results: [Object.assign(guesses.map((transcript) => ({ transcript })), { isFinal: true })] });
       this.onstart();
     }
-    stop() { this.onend(); }
-    abort() {}
+    abort() { window.ears--; this.onend(); }
   };
 };
 
-test('chess is played by voice, and the chat answers aloud', async () => {
-  const { page, game, session, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
-  const hear = (...guesses) => game.locator('body').evaluate((_, words) => window.hear(...words), guesses);
-  const spoken = () => game.locator('body').evaluate(() => window.spoken);
-  const mic = game.getByRole('button', { name: 'Speak a move or a question' });
-  const waiting = call('wait_for_chess_move', { match_id: session });
-  await mic.click();
-  await game.getByText('Listening').waitFor();
-  await page.screenshot({ path: new URL('chess-voice.png', shots).pathname });
-  await hear('eat', 'e four');
-  assert.match((await waiting).content[0].text, /The user played e4.*read aloud/s);
+for (const size of Object.keys(SIZES)) {
+  test(`the eye opens on a ${size} screen, hears moves and shows the coach's ideas`, async () => {
+    const { page, game, session: match_id, errors } = await openGame('chess', size, size === 'small' ? 'dark' : 'light', fakeVoice);
+    const inPage = (run, value) => game.locator('body').evaluate(run, value);
+    const hear = async (...guesses) => {
+      await page.waitForTimeout(600); // the microphone rests while the game speaks
+      assert.equal(await inPage(() => window.ears), 1, 'the microphone is open');
+      await inPage((_, words) => window.hear(...words), guesses);
+    };
+    const chat = call('wait_for_chess_move', { match_id });
+    await page.waitForTimeout(300);
+    await game.getByRole('button', { name: 'Open the eye: talk to a coach' }).click();
+    assert.match((await chat).content[0].text, /you are their chess coach/);
+    const first = call('coach_chess', { match_id, say: 'Hello, I am your coach.', computer_opponent: true });
+    await game.getByText('Hello, I am your coach.').waitFor();
+    assert.match((await first).content[0].text, /Ideas from a small engine.*Nf3/s);
+    const second = call('coach_chess', { match_id, say: 'A strong start is to take the middle or to bring out a knight. Which one do you like?', ideas: ['e4', 'Nf3'], threats: ['e7e5'] });
+    await game.locator('.arrows .idea').nth(1).waitFor();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: new URL(`eye-${size}.png`, shots).pathname });
+    const box = await game.locator('#stage').evaluate((stage) => {
+      const parts = [...stage.querySelectorAll('*')].filter((part) => part.offsetParent).map((part) => part.getBoundingClientRect());
+      return { bottom: Math.max(...parts.map((part) => part.bottom)), right: Math.max(...parts.map((part) => part.right)), width: window.innerWidth, height: window.innerHeight };
+    });
+    assert.ok(box.bottom <= box.height + 1 && box.right <= box.width + 1, JSON.stringify(box));
 
-  const next = call('play_chess_move', { match_id: session, move: 'Nf6', bubble: 'Your centre looks strong.' });
-  await game.getByText('Your centre looks strong.').waitFor();
-  assert.deepEqual(await spoken(), ['Knight F 6', 'Your centre looks strong.']);
-  await mic.click();
-  await hear('why did you play <b>that</b>');
-  assert.match((await next).content[0].text, /said aloud at the board: "why did you play/);
-  call('play_chess_move', { match_id: session, bubble: 'To attack your pawn.' }).catch(() => {});
-  await game.getByText('To attack your pawn.').waitFor();
-  assert.equal((await spoken()).at(-1), 'To attack your pawn.');
+    await hear('why the <b>middle</b>');
+    assert.match((await second).content[0].text, /The user said: "why the/);
+    call('coach_chess', { match_id, say: 'It gives your pieces room.', ideas: ['e4', 'Nf3'] }).catch(() => {});
+    await game.getByText('It gives your pieces room.').waitFor();
+    await hear('play the second one');
+    await game.getByText('The computer played').waitFor({ timeout: 8000 }); // the computer answers
+    assert.match(await game.locator('[aria-label^="f3"]').getAttribute('aria-label'), /White knight/);
+    await hear('take that back');
+    assert.match(await game.locator('[aria-label^="g1"]').getAttribute('aria-label'), /White knight/);
 
-  await mic.click();
-  await hear('queen to h8');
-  await game.getByText('You cannot play').waitFor();
-  assert.deepEqual(errors, []);
-  await page.close();
-});
+    const spoken = await inPage(() => window.spoken);
+    assert.ok(spoken.every(({ voice, ears }) => voice === 'Ava (Premium)' && ears === 0), 'the best voice, with a deaf microphone');
+    assert.ok(spoken.length >= 4);
+    await game.getByRole('button', { name: 'Close the eye' }).click();
+    await page.waitForTimeout(500);
+    assert.equal(await inPage(() => window.ears), 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+}
 
-test('without a microphone, chess takes typed or dictated words', async () => {
-  const { page, game, session } = await openGame('chess', 'phone', 'light', () => {
+test('without a microphone, the coach takes typed or dictated words', async () => {
+  const { page, game, errors } = await openGame('chess', 'phone', 'light', () => {
     window.SpeechRecognition = class {
       start() { this.onerror({ error: 'not-allowed' }); this.onend(); }
     };
   });
-  const waiting = call('wait_for_chess_move', { match_id: session });
-  await game.getByRole('button', { name: 'Speak a move or a question' }).click();
-  await game.getByLabel('Type a move or a question').fill('knight to f3');
-  await page.screenshot({ path: new URL('chess-typing.png', shots).pathname });
-  await game.getByLabel('Type a move or a question').press('Enter');
-  assert.match((await waiting).content[0].text, /The user played Nf3/);
+  await game.getByRole('button', { name: 'Open the eye: talk to a coach' }).click();
+  const field = game.getByLabel('Type a move or a question');
+  await field.fill('knight to f3');
+  await page.waitForTimeout(900); // for the eye to open
+  const drawn = await game.locator('.eye canvas').evaluate((canvas) => canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3]);
+  assert.equal(drawn, 255, 'the eye is there');
+  await page.screenshot({ path: new URL('eye-typing.png', shots).pathname });
+  await field.press('Enter');
+  assert.match(await game.locator('[aria-label^="f3"]').getAttribute('aria-label'), /White knight/);
+  assert.deepEqual(errors, []);
   await page.close();
 });
 

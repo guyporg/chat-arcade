@@ -1,11 +1,15 @@
 // Draws the chess board, sends the user's moves to the server and shows the assistant's moves and remarks.
+// The microphone button opens the eye. The assistant is then the user's coach: it hears the user all the time, answers
+// aloud and draws ideas on the board, while a sub-agent or the computer plays the other side.
 Arcade.register('chess', {
   title: 'Chess',
   mount(stage, arcade, { match_id } = {}) {
     const engine = window.ChessEngine;
     const drawPiece = window.ChessPieces;
     const spoken = window.ChessSpoken;
+    const bot = window.ChessBot;
     const { voice } = Arcade;
+    const { el } = Arcade.kit;
     const SIDES = { w: 'White', b: 'Black' };
     const PIECES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -17,7 +21,7 @@ Arcade.register('chess', {
       saved?.id === id && Number.isInteger(saved.round) && 'wb'.includes(saved.user) && Array.isArray(saved.moves) && !!engine.replay(saved.moves);
 
     const saved = arcade.load();
-    let match = isValid(saved) ? saved : { id, round: 0, user: 'w', moves: [] };
+    let match = isValid(saved) ? saved : { id, round: 0, user: 'w', moves: [], coach: false };
     let game = engine.replay(match.moves);
     let selected = -1;
     let drag = null;
@@ -29,7 +33,16 @@ Arcade.register('chess', {
     let remark = { id: 0, text: '' };
     let said = null; // the user's words, on their way to the assistant
     let askedAt = 0; // when the user said something that the assistant has not answered yet
-    let hearing = false;
+    let heardAt = 0; // when the user last spoke
+    let noMic = false; // the eye is open, but the user has to type
+    let opponent = 'chat'; // who plays the other side: chat, agent, joining or computer
+    let natural = false; // whether the server can make natural voices
+    let coach = { say: '', say_id: 0, here: true };
+    let marks = { ideas: [], threats: [] }; // arrows on the board
+    let analysis = null; // what the engine thinks of this position, for the coach
+    let lastBest; // the score before the user's last move
+    let computing = false;
+    let room = null; // the size that the game got last
     let notice = ''; // about what was heard, shown for a while instead of the usual text
     let noticeTimer = 0;
 
@@ -37,7 +50,7 @@ Arcade.register('chess', {
     const root = document.createElement('div');
     root.className = 'chess';
     root.innerHTML = 
-      '<div class="chat"><div class="who"><span class="face"></span>Chat</div><p class="bubble" dir="auto" aria-live="polite"></p></div>' +
+      '<div class="chat"><button type="button" class="eye" hidden><canvas></canvas></button><div class="who"><span class="face"></span>Chat</div><p class="bubble" dir="auto" aria-live="polite"></p></div>' +
       '<div class="board"></div><div class="info"><p aria-live="polite"></p></div><ol class="moves" aria-label="Moves"></ol>';
     stage.append(root);
     const board = root.querySelector('.board');
@@ -45,6 +58,15 @@ Arcade.register('chess', {
     const moveList = root.querySelector('.moves');
     const bubble = root.querySelector('.bubble');
     const info = root.querySelector('.info p');
+    const who = root.querySelector('.who');
+    const eyeButton = root.querySelector('.eye');
+    const eye = Arcade.eye(eyeButton.firstChild);
+    eyeButton.addEventListener('click', tapEye);
+    document.addEventListener('pointermove', ({ clientX, clientY }) => { if (match.coach) eye.look(clientX, clientY); });
+    const arrows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    arrows.setAttribute('viewBox', '0 0 8 8');
+    arrows.setAttribute('class', 'arrows');
+    arrows.setAttribute('aria-hidden', 'true');
     const again = document.createElement('button');
     again.type = 'button';
     again.className = 'button primary';
@@ -55,20 +77,20 @@ Arcade.register('chess', {
     say.hidden = true;
     say.maxLength = 300;
     say.enterKeyHint = 'send';
-    say.placeholder = 'No microphone. Type: knight f3';
     say.setAttribute('aria-label', 'Type a move or a question');
-    say.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') talk();
-      if (event.key === 'Escape') stopTyping();
-    });
+    say.addEventListener('keydown', (event) => { if (event.key === 'Enter') sendTyped(); });
+    const send = el('button', 'button primary', 'Send');
+    send.hidden = true;
+    send.addEventListener('click', sendTyped);
     const mic = document.createElement('button');
     mic.type = 'button';
     mic.className = 'button mic';
     mic.innerHTML =
       '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
       '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-    mic.addEventListener('click', talk);
-    root.querySelector('.info').append(say, again, mic);
+    mic.setAttribute('aria-label', 'Open the eye: talk to a coach');
+    mic.addEventListener('click', openEye);
+    root.querySelector('.info').append(say, send, again, mic);
 
     const squares = Array.from({ length: 64 }, () => {
       const element = document.createElement('button');
@@ -76,6 +98,7 @@ Arcade.register('chess', {
       board.append(element);
       return element;
     });
+    board.append(arrows);
 
     // ---- Drawing --------------------------------------------------------
     /** The board square shown at a place on the screen, counted from the top left. */
@@ -115,7 +138,29 @@ Arcade.register('chess', {
       face.innerHTML = drawPiece(match.user === 'w' ? 'k' : 'K');
       arcade.setStatus(`You play ${SIDES[match.user]}`);
       renderMoves();
+      renderArrows();
       renderInfo();
+    }
+
+    /** Draws the coach's ideas in blue, with numbers, and its warnings in red. */
+    function renderArrows() {
+      const middle = (name) => {
+        const square = (name.charCodeAt(0) - 97) + (Number(name[1]) - 1) * 8;
+        return match.user === 'w' ? [square % 8 + 0.5, 7.5 - (square >> 3)] : [7.5 - square % 8, (square >> 3) + 0.5];
+      };
+      const arrow = (move, kind, label) => {
+        const [[x1, y1], [x2, y2]] = [middle(move.slice(0, 2)), middle(move.slice(2, 4))];
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
+        const point = (along, aside) => `${(x1 + dx * along - dy * aside).toFixed(3)} ${(y1 + dy * along + dx * aside).toFixed(3)}`;
+        const end = length - 0.12;
+        const shape = `M${point(0.3, 0.09)}L${point(end - 0.36, 0.09)}L${point(end - 0.36, 0.25)}L${point(end, 0)}L${point(end - 0.36, -0.25)}L${point(end - 0.36, -0.09)}L${point(0.3, -0.09)}Z`;
+        const [bx, by] = [x1 + dx * 0.42, y1 + dy * 0.42];
+        return `<g class="${kind}"><path d="${shape}"/>${label ? `<circle cx="${bx}" cy="${by}" r=".2"/><text x="${bx}" y="${by}">${label}</text>` : ''}</g>`;
+      };
+      arrows.innerHTML =
+        marks.threats.filter((move) => move.slice(0, 2) !== move.slice(2)).map((move) => arrow(move, 'threat')).join('') +
+        marks.ideas.map((move, i) => arrow(move, 'idea', marks.ideas.length > 1 ? i + 1 : '')).reverse().join('');
     }
 
     function renderMoves() {
@@ -134,39 +179,52 @@ Arcade.register('chess', {
 
     function renderInfo() {
       const { result, san, check } = game;
-      const lastMove = san.length ? ` <span>Last move: ${san.at(-1)}</span>` : '';
+      const names = { chat: 'The chat', agent: 'The sub-agent', joining: 'The other player', computer: 'The computer' };
+      const name = names[match.coach ? opponent : 'chat'];
+      const lastMove = !san.length ? '' : ` <span>${match.coach && isMyTurn() ? `${name} played` : 'Last move:'} ${san.at(-1)}</span>`;
       let text;
       if (notice) text = notice;
-      else if (result) text = `<strong>${!result.winner ? 'Draw' : result.winner === match.user ? 'You won' : 'The chat won'}</strong> <span>by ${result.reason}</span>`;
+      else if (result) text = `<strong>${!result.winner ? 'Draw' : result.winner === match.user ? 'You won' : `${name} won`}</strong> <span>by ${result.reason}</span>`;
       else if (isMyTurn()) text = `<strong>${check ? 'Your turn: you are in check' : 'Your turn'}</strong>${lastMove}`;
       else if (problem) text = problem;
+      else if (match.coach) text = `<strong>${opponent === 'joining' ? 'Waiting for the other player' : `${name} is thinking`}</strong>`;
       else text = `<strong>${listening ? 'The chat is thinking' : 'The chat has left'}</strong>${listening ? lastMove : ''}`;
       if (info.innerHTML !== text) info.innerHTML = text;
       info.parentElement.classList.toggle('mine', isMyTurn());
-      again.hidden = isMyTurn() || !!result || listening || !arcade.inChat;
-      mic.hidden = !again.hidden;
-      mic.classList.toggle('hearing', hearing);
-      mic.setAttribute('aria-pressed', String(hearing));
-      mic.setAttribute('aria-label', hearing ? 'Stop listening' : 'Speak a move or a question');
+      again.hidden = !arcade.inChat || (match.coach ? coach.here : isMyTurn() || !!result || listening);
+      again.textContent = match.coach ? 'Call the coach' : 'Call the chat';
+      mic.hidden = match.coach || !again.hidden;
+      eyeButton.hidden = !match.coach;
+      who.hidden = match.coach;
+      const typing = match.coach && noMic && again.hidden;
+      say.hidden = send.hidden = !typing;
+      info.hidden = typing && !notice && !result;
+      if (notice || result) say.hidden = send.hidden = true;
+      say.placeholder = isMyTurn() ? 'Your turn. Type to your coach' : 'Type to your coach';
 
       // While the assistant thinks, the bubble shows dots. Otherwise it shows the last remark, or a quiet note.
       const asked = Date.now() - askedAt < 60000;
-      const thinking = arcade.inChat && (asked || (!isMyTurn() && !result && listening));
+      const thinking = arcade.inChat && (match.coach ? asked : asked || (!isMyTurn() && !result && listening));
       bubble.classList.toggle('thinking', thinking);
       const note = result ? 'The game is over' : isMyTurn() ? 'Waiting for your move' : 'Away from the board';
-      const words = remark.text || (arcade.inChat ? note : '');
-      bubble.classList.toggle('quiet', !thinking && !remark.text);
+      const invite = noMic ? 'I am watching. Ask me anything.' : voice.listening ? 'I am listening. Say a move, or ask me anything.' : 'Tap the eye to talk to me.';
+      const said = match.coach ? coach.say : remark.text;
+      const words = said || (match.coach ? invite : arcade.inChat ? note : '');
+      bubble.classList.toggle('quiet', !thinking && !said);
       bubble.classList.toggle('long', !thinking && words.length > 90);
+      bubble.classList.toggle('longer', !thinking && words.length > 150);
       if (thinking) {
         if (!bubble.querySelector('i')) bubble.innerHTML = '<i></i><i></i><i></i>';
       } else if (bubble.textContent !== words || bubble.querySelector('i')) bubble.textContent = words;
+      updateEye();
     }
 
     /** Slides the piece that just moved into place. */
     function animate(move) {
-      if (still.matches) return;
       const [from, to] = [move.slice(0, 2), move.slice(2, 4)].map((name) => squares.find((element) => element.getAttribute('aria-label').startsWith(name)));
       const [a, b] = [from.getBoundingClientRect(), to.getBoundingClientRect()];
+      if (match.coach) eye.look(b.x + b.width / 2, b.y + b.height / 2, 1800);
+      if (still.matches) return;
       to.style.zIndex = 5;
       const animation = to.querySelector('.piece')?.animate(
         [{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: 'none' }],
@@ -183,23 +241,64 @@ Arcade.register('chess', {
       game = engine.replay(moves);
       selected = -1;
       changedAt = Date.now();
+      marks = { ideas: [], threats: [] };
       arcade.save(match);
       render();
-      const sides = `The user plays ${SIDES[match.user]} and you play ${SIDES[engine.other(match.user)]}.`;
+      const sides = `The user plays ${SIDES[match.user]} and ${match.coach ? 'you are their coach' : `you play ${SIDES[engine.other(match.user)]}`}.`;
       const state = game.result
         ? `The game is over: ${game.result.winner ? `${SIDES[game.result.winner]} won by` : 'draw by'} ${game.result.reason}.`
-        : isMyTurn() ? "It is the user's turn." : 'It is your turn: call play_chess_move.';
+        : isMyTurn() ? "It is the user's turn." : match.coach ? 'It is the turn of the other player.' : 'It is your turn: call play_chess_move.';
       arcade.tellAssistant(`Chess match ${id}. ${sides} FEN: ${engine.toFen(game.position)}. Moves: ${game.san.join(' ') || 'none'}. ${state}`);
+      if (match.coach) {
+        findIdeas();
+        playForComputer();
+      }
+    }
+
+    // ---- The engine on this page ----------------------------------------
+    /** Works out some ideas, so that the coach does not have to guess. */
+    async function findIdeas() {
+      const { moves, round } = match;
+      const key = `${round}:${moves.length}`;
+      if (!isMyTurn() || analysis?.key === key) return;
+      const ranked = await bot.rank(game.position);
+      if (match.moves !== moves || analysis?.key === key) return;
+      const list = ranked.slice(0, 3).map(({ move, score }) => ({ move: engine.uci(move), score }));
+      analysis = { key, ...(lastBest !== undefined && { before: lastBest }), list };
+      lastBest = list[0].score;
+      keepInTouch(true);
+    }
+
+    /** Plays the other side when no sub-agent does. */
+    async function playForComputer() {
+      if (computing || !match.coach || opponent !== 'computer' || game.result || isMyTurn()) return;
+      computing = true;
+      const { moves } = match;
+      const [move] = await Promise.all([bot.choose(game.position), new Promise((resolve) => setTimeout(resolve, 700))]);
+      computing = false;
+      if (match.moves !== moves || !match.coach || !move) return playForComputer();
+      const text = engine.uci(move);
+      setMoves([...moves, text]);
+      animate(text);
+      if (arcade.inChat) await sync().catch(() => {});
+      announceMove();
     }
 
     /** Sends this board's moves to the server and picks up the assistant's moves and remarks. */
     async function sync() {
-      const { round, user, moves } = match;
+      const { round, user, moves, coach: isCoach = false } = match;
       const sending = said;
-      const answer = await arcade.callTool('sync_chess_match', { match_id: id, round, user, moves, voice: voice.on, ...(said && { said }) });
+      const answer = await arcade.callTool('sync_chess_match', { match_id: id, round, user, moves, voice: voice.on, coach: isCoach, ...(isCoach && analysis && { analysis }), ...(said && { said }) });
       if (sending === said) said = null;
       problem = '';
       listening = answer.listening;
+      ({ opponent, natural_voice: natural } = answer);
+      let advice = '';
+      if (answer.coach && match.coach) {
+        if (answer.coach.say_id !== coach.say_id && answer.coach.say) advice = answer.coach.say;
+        coach = { ...answer.coach, say: answer.coach.say || coach.say };
+        if (advice) askedAt = 0;
+      }
       const news = answer.bubble_id !== remark.id && answer.bubble;
       if (news) askedAt = 0;
       if (answer.bubble_id !== remark.id || !answer.bubble) remark = { id: answer.bubble_id, text: answer.bubble };
@@ -209,12 +308,18 @@ Arcade.register('chess', {
         match = { ...match, round: answer.round, user: answer.user };
         setMoves(answer.moves);
         if (answer.moves.length) animate(answer.moves.at(-1));
-        const theirs = game.san.length && game.position.turn === match.user;
-        voice.say({ text: theirs ? spoken.say(game.san.at(-1)) : '', lang: 'en-US' }, news || '');
-      } else {
-        if (news) voice.say(news);
-        renderInfo();
+        if (game.san.length && game.position.turn === match.user) announceMove();
+      } else renderInfo();
+      if (answer.coach && match.coach && answer.round === match.round && answer.moves.length === match.moves.length) {
+        const { ideas, threats } = answer.coach;
+        if (JSON.stringify([ideas, threats]) !== JSON.stringify([marks.ideas, marks.threats])) {
+          marks = { ideas, threats };
+          renderArrows();
+        }
       }
+      if (news && !match.coach) voice.say(news, { getSound: natural && getSound('bubble') });
+      if (advice) voice.say(advice, { getSound: natural && getSound('say') });
+      playForComputer();
     }
 
     /** Asks the server for news: often while the assistant thinks, seldom otherwise. */
@@ -222,7 +327,7 @@ Arcade.register('chess', {
       clearTimeout(poll);
       if (!arcade.inChat) return;
       const quiet = Date.now() - changedAt;
-      const delay = soon ? 0 : quiet > 20 * 60000 ? 60000 : !askedAt && (isMyTurn() || game.result) ? 5000 : 1200;
+      const delay = soon ? 0 : quiet > 20 * 60000 ? 60000 : !askedAt && !match.coach && (isMyTurn() || game.result) ? 5000 : 1200;
       poll = setTimeout(async () => {
         if (soon || !document.hidden) {
           await sync().catch(() => {
@@ -236,78 +341,163 @@ Arcade.register('chess', {
 
     /** Brings the assistant back with a chat message. Only needed after it has left the board. */
     async function callChat() {
-      const accepted = await arcade.sendMessage(`Your turn in our chess game. Call wait_for_chess_move with match ${id} and keep playing.`);
-      if (!accepted) problem = 'Write “your turn” in the chat.';
+      const accepted = await arcade.sendMessage(match.coach
+        ? `Please be my chess coach. Call coach_chess with match ${id} and follow what it says.`
+        : `Your turn in our chess game. Call wait_for_chess_move with match ${id} and keep playing.`);
+      if (!accepted && match.coach) tell('Write “be my chess coach” in the chat.');
+      else if (!accepted) problem = 'Write “your turn” in the chat.';
       renderInfo();
     }
 
-    // ---- Voice ----------------------------------------------------------
+    // ---- The eye and the voice ------------------------------------------
     const escape = (text) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+    const getSound = (part, more = {}) => (lang) => arcade.callTool('chess_voice', { match_id: id, part, lang, ...more }).then(({ sound }) => sound);
 
+    /** Shows a sentence for a while, instead of whose turn it is. */
     function tell(text, time = 6000) {
       clearTimeout(noticeTimer);
       notice = text && `<strong>${escape(text)}</strong>`;
-      if (text && time) noticeTimer = setTimeout(() => tell(''), time);
+      if (text) noticeTimer = setTimeout(() => tell(''), time);
       renderInfo();
     }
 
-    function stopTyping() {
-      say.hidden = true;
-      say.value = '';
-      info.hidden = false;
+    /** Says the last move aloud. */
+    function announceMove() {
+      if (game.san.length) voice.say(spoken.say(game.san.at(-1)), { lang: 'en-US', getSound: natural && getSound('move', { move: game.san.length }) });
     }
 
-    /** The microphone button. It listens once. Without a microphone, the user types or dictates with the keyboard. */
-    async function talk() {
-      if (hearing) return voice.stop();
-      voice.enable();
-      const typed = say.value.trim();
-      stopTyping();
-      if (typed) return understand([typed]);
-      hearing = true;
-      tell('Listening…', 0);
-      try {
-        const heard = await voice.listen({ onWords: (words) => tell(words, 0) });
-        hearing = false;
-        if (heard.length) understand(heard);
-        else tell('I heard nothing. Try again.');
-      } catch {
-        hearing = false;
-        tell('');
-        info.hidden = true;
-        say.hidden = false;
-        say.focus();
+    function updateEye() {
+      if (!match.coach) return;
+      const quiet = Date.now() - heardAt;
+      if (quiet < 1000) setTimeout(updateEye, 1050 - quiet);
+      const open = voice.listening || noMic;
+      const mood = voice.speaking ? 'speaking' : Date.now() - askedAt < 60000 && arcade.inChat ? 'thinking' : !open ? 'closed' : quiet < 1000 ? 'hearing' : 'listening';
+      eye.set(mood);
+      eyeButton.setAttribute('aria-label', voice.speaking ? 'Stop speaking' : open ? 'Close the eye: turn the microphone off' : 'Open the eye: turn the microphone on');
+    }
+    voice.onSpeaking = updateEye;
+
+    /** Makes the assistant the coach, and lets the microphone button grow into the eye. */
+    function openEye() {
+      const from = mic.getBoundingClientRect();
+      const chatWasHere = listening;
+      if (!match.coach) {
+        match = { ...match, coach: true };
+        coach = { say: '', say_id: 0, here: true };
+        opponent = arcade.inChat ? 'joining' : 'computer';
+        askedAt = 0;
+        arcade.save(match);
+        place();
+        findIdeas();
+        playForComputer();
+        if (arcade.inChat && !chatWasHere) callChat();
       }
+      openMicrophone();
+      const to = eyeButton.getBoundingClientRect();
+      if (from.width && !still.matches) {
+        const [x, y] = [from.x + from.width / 2 - to.x - to.width / 2, from.y + from.height / 2 - to.y - to.height / 2];
+        eyeButton.animate(
+          [{ transform: `translate(${x}px, ${y}px) scale(${from.width / to.width})` }, { transform: 'none' }],
+          { duration: 650, easing: 'cubic-bezier(.3, 1.35, .5, 1)' },
+        );
+      }
+      keepInTouch(true);
     }
 
-    /** Plays the move that was said, or passes the words on to the assistant. */
+    function openMicrophone() {
+      voice.enable();
+      noMic = false;
+      voice.open({
+        onWords(words) {
+          heardAt = Date.now();
+          tell(words, 2500);
+        },
+        onHeard(heard) {
+          heardAt = Date.now();
+          understand(heard);
+        },
+        onBlocked() {
+          noMic = true;
+          coach.say ||= 'I cannot use the microphone here. Type to me below, or use the microphone on your keyboard.';
+          renderInfo();
+        },
+      });
+      renderInfo();
+    }
+
+    function tapEye() {
+      if (voice.speaking) voice.interrupt();
+      else if (voice.listening) voice.close();
+      else openMicrophone();
+      renderInfo();
+    }
+
+    /** Goes back to a game against the assistant itself. */
+    function closeCoach() {
+      voice.close();
+      voice.interrupt();
+      match = { ...match, coach: false };
+      noMic = false;
+      analysis = null;
+      marks = { ideas: [], threats: [] };
+      arcade.save(match);
+      render();
+      place();
+    }
+
+    function sendTyped() {
+      const typed = say.value.trim();
+      if (!typed) return;
+      say.value = '';
+      voice.enable();
+      understand([typed]);
+    }
+
+    /** Does what was said: a move, a wish for the board, or words for the coach. */
     function understand(heard) {
       tell('');
-      if (/^(start |play )?(a )?new game[.!]?$/i.test(heard[0])) return start(match.user);
+      const wish = heard.map(spoken.wish).find(Boolean);
+      if (wish?.new_game) return start(match.user);
+      if (wish?.sleep) {
+        voice.close();
+        return renderInfo();
+      }
+      if (wish?.undo) return takeBack() ? undefined : tell('There is no move to take back.');
+      if (wish && isMyTurn() && marks.ideas[wish.idea]) {
+        return play(game.legal.find((move) => engine.uci(move) === marks.ideas[wish.idea]));
+      }
       const meanings = isMyTurn() ? heard.map((words) => spoken.parse(game.position, words)) : [];
       const move = meanings.find((meaning) => meaning?.move)?.move;
       if (move) return play(move);
       const [first] = meanings;
-      let reply = '';
-      if (first?.choices) reply = `Which one: ${first.choices.join(', or ')}?`;
-      else if (first?.impossible) reply = `You cannot play “${heard[0]}” now.`;
-      else if (!arcade.inChat) reply = 'Say a move, such as knight f3.';
-      if (reply) {
-        tell(reply, 9000);
-        voice.say({ text: reply, lang: 'en-US' });
-      } else ask(heard[0].slice(0, 300));
+      if (first?.choices) {
+        const question = `Which one: ${first.choices.join(', or ')}?`;
+        tell(question, 9000);
+        voice.say(question, { lang: 'en-US' });
+      } else if (first?.impossible) tell(`You cannot play “${heard[0]}” now.`);
+      else if (heard[0].length > 1) ask(heard[0].slice(0, 300));
     }
 
-    /** Gives the user's words to the assistant, which answers in the bubble. */
+    /** Gives the user's words to the coach, which answers aloud. */
     async function ask(words) {
+      if (!arcade.inChat) {
+        // Without a chat there is no coach, but the engine still has ideas.
+        if (!isMyTurn()) return;
+        await findIdeas();
+        marks = { ideas: analysis?.list.map(({ move }) => move) ?? [], threats: [] };
+        renderArrows();
+        coach.say = 'Here are some ideas. Say first, second or third to play one.';
+        voice.say(coach.say, { lang: 'en-US' });
+        return renderInfo();
+      }
       askedAt = Date.now();
-      if (listening) {
+      if (coach.here) {
         said = { id: newId(), text: words };
         renderInfo();
         return keepInTouch(true);
       }
       renderInfo();
-      const accepted = await arcade.sendMessage(`${words}\n\n(Said at the board of our chess game. Answer with play_chess_move, match ${id}, with a bubble and no move, and keep playing.)`);
+      const accepted = await arcade.sendMessage(`${words}\n\n(I said this to you as my chess coach. Call coach_chess with match ${id}, answer in "say", and keep coaching.)`);
       if (!accepted) {
         askedAt = 0;
         tell('Write it in the chat instead.');
@@ -318,10 +508,24 @@ Arcade.register('chess', {
     // ---- Playing --------------------------------------------------------
     function start(user) {
       root.querySelector('.promotion')?.remove();
-      match = { id, round: match.round + 1, user, moves: [] };
+      match = { ...match, round: match.round + 1, user, moves: [] };
       remark = { ...remark, text: '' };
+      coach.say = '';
+      lastBest = undefined;
       setMoves([]);
       keepInTouch(true);
+    }
+
+    /** Takes back the user's last move, and the answer to it. */
+    function takeBack() {
+      let moves = match.moves.slice(0, -1);
+      if (engine.replay(moves).position.turn !== match.user) moves = moves.slice(0, -1);
+      if (!match.moves.length || engine.replay(moves).position.turn !== match.user) return false;
+      match = { ...match, round: match.round + 1 };
+      lastBest = undefined;
+      setMoves(moves);
+      keepInTouch(true);
+      return true;
     }
 
     function play(move, dropped) {
@@ -413,7 +617,12 @@ Arcade.register('chess', {
 
     // ---- Start ----------------------------------------------------------
     arcade.save(match);
+    if (match.coach && !arcade.inChat) opponent = 'computer';
     render();
+    if (match.coach) {
+      findIdeas();
+      playForComputer();
+    }
     keepInTouch(true);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) keepInTouch(true); });
 
@@ -421,7 +630,36 @@ Arcade.register('chess', {
     async function restart(user) {
       start(user);
       await sync().catch(() => {});
-      return `A new game has started. The user plays ${SIDES[user]}. Now call wait_for_chess_move with match ${id}.`;
+      return `A new game has started. The user plays ${SIDES[user]}. Now call ${match.coach ? 'coach_chess' : 'wait_for_chess_move'} with match ${id}.`;
+    }
+
+    /** Fits everything in the space that the frame gives. */
+    function place() {
+      if (!room) return;
+      const { width, height } = room;
+      // With enough width, the chat and the moves go beside the board. Otherwise they go above and below it.
+      const full = !!height;
+      const wide = full ? width >= 520 && width > height * 1.1 : width >= 664;
+      const panel = Math.round(full ? Math.min(340, Math.max(200, width * 0.3)) : 240);
+      const space = wide
+        ? Math.min(width - 32 - panel, full ? height - 16 : 400)
+        : Math.min(width - 16, full ? height - 158 : 400);
+      const size = Math.floor(Math.max(200, space) / 8);
+      const total = size * 8 + (wide ? 16 + panel : 0);
+      // On a tall screen, the eye and the moves fill the space that is left.
+      let left = full && !wide ? height - size * 8 - 158 : 0;
+      const eyeSize = Math.round(wide ? Math.min(170, panel * 0.62, size * 2.9) : full ? Math.min(136, 72 + left) : 72);
+      if (match.coach) left -= Math.max(0, eyeSize - 72);
+      eye.resize(eyeSize);
+      root.classList.toggle('wide', wide);
+      root.classList.toggle('coached', match.coach);
+      root.style.setProperty('--s', `${size}px`);
+      root.style.setProperty('--eye', `${eyeSize}px`);
+      root.style.width = `${total}px`;
+      root.style.height = wide ? `${size * 8}px` : '';
+      moveList.hidden = wide ? match.coach && size < 50 : left < 48;
+      moveList.style.maxHeight = wide || !left ? '' : `${left}px`;
+      moveList.scrollTop = moveList.scrollHeight;
     }
 
     return {
@@ -429,6 +667,21 @@ Arcade.register('chess', {
         new_game: () => restart(match.user),
         play_white: () => restart('w'),
         play_black: () => restart('b'),
+        undo() {
+          if (!takeBack()) throw new Error('There is no move to take back.');
+          return `The user's last move was taken back. Now call ${match.coach ? 'coach_chess' : 'wait_for_chess_move'} with match ${id}.`;
+        },
+        async coach_on() {
+          listening = true; // the assistant is asking, so it does not need to be called
+          openEye();
+          await sync().catch(() => {});
+          return `The eye is open. Now call coach_chess with match ${id}.`;
+        },
+        async coach_off() {
+          closeCoach();
+          await sync().catch(() => {});
+          return `The user plays against you again. Now call wait_for_chess_move with match ${id}.`;
+        },
         voice_on() {
           voice.enable();
           return 'Your moves and remarks are now read aloud.';
@@ -438,25 +691,9 @@ Arcade.register('chess', {
           return 'The game is silent now.';
         },
       },
-      layout({ width, height }) {
-        // With enough width, the chat and the moves go beside the board. Otherwise they go above and below it.
-        const full = !!height;
-        const wide = full ? width >= 520 && width > height * 1.1 : width >= 664;
-        const panel = Math.round(full ? Math.min(340, Math.max(200, width * 0.3)) : 240);
-        const room = wide
-          ? Math.min(width - 32 - panel, full ? height - 16 : 400)
-          : Math.min(width - 16, full ? height - 158 : 400);
-        const size = Math.floor(Math.max(200, room) / 8);
-        const total = size * 8 + (wide ? 16 + panel : 0);
-        root.classList.toggle('wide', wide);
-        root.style.setProperty('--s', `${size}px`);
-        root.style.width = `${total}px`;
-        root.style.height = wide ? `${size * 8}px` : '';
-        // On a tall screen, the moves fill the space that is left under the board.
-        const left = full && !wide ? height - size * 8 - 158 : 0;
-        moveList.hidden = !wide && left < 48;
-        moveList.style.maxHeight = wide || !left ? '' : `${left}px`;
-        moveList.scrollTop = moveList.scrollHeight;
+      layout(size) {
+        room = size;
+        place();
       },
     };
   },

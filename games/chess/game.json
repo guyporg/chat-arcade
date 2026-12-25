@@ -9,9 +9,12 @@
     "new_game": "Start a new game with the same sides",
     "play_white": "Start a new game in which the user plays White",
     "play_black": "Start a new game in which the user plays Black",
+    "undo": "Take back the user's last move",
+    "coach_on": "Open the eye: you become the user's coach, and another player takes your place",
+    "coach_off": "Close the eye: the user plays against you again",
     "voice_on": "Read your moves and remarks aloud in the game",
     "voice_off": "Stop reading aloud"
   },
-  "scripts": ["engine.js", "spoken.js", "pieces.js", "game.js"],
+  "scripts": ["engine.js", "spoken.js", "bot.js", "pieces.js", "game.js"],
   "styles": ["style.css"]
 }
