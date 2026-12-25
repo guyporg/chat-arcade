@@ -13,6 +13,10 @@ back to the game. A move by hand always takes over from autoplay.
 The chat app does all the listening and speaking, on the user's own plan. The page has no microphone and no voice, so there is
 never a second voice, and the server needs no key.
 
+Before the chat opens the game, it says that voice is recommended and asks if the user wants to start it. After a no, the chat
+saves that in its own memory and opens the game directly from then on, and the start screen does not mention voice. The server
+has no accounts, so it cannot remember this itself: it depends on the chat app's memory being on.
+
 ## Modes
 
 | Mode | Plays the user's side | Plays the other side | The chat |

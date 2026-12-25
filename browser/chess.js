@@ -87,6 +87,15 @@ test('start by saying it', async () => {
   await page.close();
 });
 
+test('a user who plays without voice does not read about it', async () => {
+  const { page, game, errors } = await openGame('chess', 'phone', 'light', { result: await call('get_game_widget', { game_id: 'chess', voice: 'declined' }) });
+  await game.getByText('Ready to play?').waitFor();
+  await game.getByText('Need a hint').waitFor();
+  assert.equal(await game.getByText('Start Voice').count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('2. moves by hand reach the coach, who knows how good they were', async () => {
   const { page, game, session: match_id, messages, errors } = await begin('phone');
   await tap(game, 'f2', 'f3');

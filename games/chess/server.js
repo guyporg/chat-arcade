@@ -189,17 +189,23 @@ function tell(seat, before) {
 }
 
 // ---- Tools -------------------------------------------------------------------
-const INTRO = (id, seat) =>
+const VOICE = {
+  on: 'If you are not in a voice conversation yet, the user can start Voice next to the message box. The board waits.',
+  declined: 'The user plays without voice, so do not suggest it. If your memory does not say so yet, save it now, so that you open the game directly next time.',
+  unknown: 'If you are not in a voice conversation now, suggest once, in one short sentence, that the user starts Voice in this chat. If they do not want it, save that to your memory and do not suggest it again.',
+};
+
+const INTRO = (id, seat, voice = 'unknown') =>
   `The chess board is open: match_id "${id}". ${seat.friend ? 'The user plays against a friend.' : 'You are the user’s coach, and an engine plays against them.'} ` +
   'The user sees a start screen, and then only the board. It has no menu, so you are the only way to everything else: ' +
   'hints and ideas (chess_analyze, then chess_show), undo, new games, strength and modes (chess_control), playing for the user (chess_autoplay), puzzles and openings (chess_practice). ' +
   'Suggest one of these in a few words when it fits, such as a hint after a long pause, taking back a blunder, or a review after the game. Ask only what you need to know, and never list everything. ' +
   'When the user says a move, call chess_move, which also starts the game. When they say start, call chess_control with start. ' +
   'Every answer has the full state, so trust it and not your memory. Keep spoken answers to one or two short sentences, and say moves in words. ' +
-  'If you are not in a voice conversation now, suggest in one short sentence that the user starts Voice in this chat to talk while they play.';
+  VOICE[voice];
 
 /** Called when the game is opened. A code from a friend opens the other side of the same match. */
-export function open(match_id, { code } = {}) {
+export function open(match_id, { code, voice } = {}) {
   const match = code && codes.get(code.toUpperCase());
   if (match) {
     seats.set(match_id, { match, friend: true });
@@ -207,7 +213,7 @@ export function open(match_id, { code } = {}) {
   } else add(match_id, true);
   const seat = seats.get(match_id);
   if (!match) seat.match.told = seat.match.eventId;
-  return { data: { match_id }, text: `${code && !match ? 'No game has that code any more, so this is a new game. ' : ''}${INTRO(match_id, seat)}` };
+  return { data: { match_id }, text: `${code && !match ? 'No game has that code any more, so this is a new game. ' : ''}${INTRO(match_id, seat, voice)}` };
 }
 
 export function register(server) {

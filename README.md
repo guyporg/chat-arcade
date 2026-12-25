@@ -21,7 +21,7 @@ Claude, ChatGPT and other chat apps that support it.
 | Tool | Input | What it does |
 | --- | --- | --- |
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
-| `get_game_widget` | `game_id` | Opens a playable game in the chat. |
+| `get_game_widget` | `game_id`, `voice` (optional) | Opens a playable game in the chat. For a game with `"voice": true` in its `game.json`, the chat first asks if the user wants voice, and remembers a no. |
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
 | `chess_…` | `match_id`, … | Seven tools for chess: state, move, analyze, show, autoplay, control and practice. See [docs/chess.md](docs/chess.md). |
 | `sync_chess` | `match_id`, `rev`, `change` | Used by the chess board only. |

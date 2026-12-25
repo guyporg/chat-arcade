@@ -3,7 +3,7 @@
 // page when there is no chat. The user's own moves show at once, before the answer comes.
 Arcade.register('chess', {
   title: 'Chess',
-  mount(stage, arcade, { match_id } = {}) {
+  mount(stage, arcade, { match_id, voice } = {}) {
     const engine = window.ChessEngine;
     const insight = window.ChessInsight;
     const session = window.ChessSession;
@@ -207,7 +207,7 @@ Arcade.register('chess', {
       if (view.note) return view.note;
       if (now.kind === 'past') return `The position after move ${Math.ceil(view.looking / 2)}. Tap the board to go back.`;
       if (!arcade.inChat) return view.started ? 'Open this game in a chat, and it can coach you.' : '';
-      if (!view.started) return 'Start Voice next to the message box to talk while you play.';
+      if (!view.started && voice !== 'declined') return 'Start Voice next to the message box to talk while you play.';
       if (game.result) return 'Want to know why? Ask the chat to review your game.';
       if (view.mode === 'watch') return auto?.paused ? 'Paused. Ask the chat to go on.' : comment();
       if (auto && !auto.done) return auto.paused ? 'Paused. Move a piece to take over, or ask the chat to go on.' : 'The chat is playing for you. Move a piece to take over.';

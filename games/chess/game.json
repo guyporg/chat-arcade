@@ -15,6 +15,7 @@
   ],
   "players": "1, or 2 with a friend",
   "howToPlay": "An engine plays against the user, and you are the coach. Use the chess tools.",
+  "voice": true,
   "needsChat": true,
   "actions": {},
   "scripts": [
