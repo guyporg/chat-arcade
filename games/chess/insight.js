@@ -139,5 +139,5 @@ globalThis.ChessInsight = (() => {
     return `${score >= 0 ? '+' : '-'}${(Math.abs(score) / 100).toFixed(1)}`;
   }
 
-  return { NAMES, VALUE, exchange, loosePieces, forks, pins, tactics, material, chance, isMate, grade, writeScore };
+  return { NAMES, VALUE, attackersOf, exchange, loosePieces, forks, pins, tactics, material, chance, isMate, grade, writeScore };
 })();

@@ -1,4 +1,4 @@
-// The chess board, and nothing else: a start screen, the board, the result, and one short line under it. Everything else is
+// The chess board, and nothing else: a start screen, the board, the result, and a few words under it. Everything else is
 // for the chat, which can do it all with its chess tools. The match runs on the server for a board in a chat, and in this
 // page when there is no chat. The user's own moves show at once, before the answer comes.
 Arcade.register('chess', {
@@ -9,6 +9,7 @@ Arcade.register('chess', {
     const session = window.ChessSession;
     const { SIDES } = window.ChessMatch;
     const drawPiece = window.ChessPieces;
+    const wood = window.ChessWood;
     const { el } = Arcade.kit;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const QUALITY = { mistake: 'a mistake', blunder: 'a blunder', missed_mate: 'a missed checkmate' };
@@ -38,9 +39,10 @@ Arcade.register('chess', {
     let notice = '';
     let noticeTimer = 0;
     let offline = false;
-    let endedAt = 0; // when the game ended, so that the last move can be seen before the result
-    let closed = false; // the user looks at the board after the end
     let room = null;
+    let painted = ''; // the size of the painted board
+    let drawn = ''; // what the arrows and the words show, so that they change only when they must
+    let said = '';
     let shown = { key: '', moves: [] }; // what is on the board, for the animation
     let poll = 0;
     let told = 0; // the version that the assistant was told about
@@ -49,27 +51,38 @@ Arcade.register('chess', {
     // ---- Elements -------------------------------------------------------
     const root = el('div', 'chess');
     const board = el('div', 'board');
-    const line = el('p', 'line', 'Setting up the board…');
-    line.dir = 'auto';
-    line.setAttribute('aria-live', 'polite');
-    root.append(board, line);
+    const canvas = el('canvas', 'wood');
+    const grid = el('div', 'squares');
+    const info = el('div', 'info');
+    info.dir = 'auto';
+    info.setAttribute('aria-live', 'polite');
+    info.append(el('p', 'line', 'Setting up the board…'));
+    root.append(board, info);
     stage.append(root);
     const squares = Array.from({ length: 64 }, () => {
       const element = el('button');
-      board.append(element);
+      grid.append(element);
       return element;
     });
-    const arrows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    arrows.setAttribute('viewBox', '0 0 8 8');
-    arrows.setAttribute('class', 'arrows');
-    arrows.setAttribute('aria-hidden', 'true');
+    const labels = Array.from({ length: 16 }, (_, i) => {
+      const label = el('span', `label ${i < 8 ? 'rank' : 'file'}`);
+      label.setAttribute('aria-hidden', 'true');
+      label.style[i < 8 ? 'top' : 'left'] = `calc(var(--f) + var(--s) * ${i % 8})`;
+      return label;
+    });
+    const [arrows, marks] = ['arrows', 'marks'].map((name) => {
+      const layer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      layer.setAttribute('viewBox', '0 0 336 336');
+      layer.setAttribute('class', name);
+      layer.setAttribute('aria-hidden', 'true');
+      return layer;
+    });
     const cover = el('div', 'cover');
     cover.hidden = true;
-    const title = el('strong');
-    const detail = el('span');
-    const go = el('button', 'button primary');
-    cover.append(title, detail, go);
-    board.append(arrows, cover);
+    const begin = el('button', 'button', 'Start game');
+    begin.addEventListener('click', () => change('start'));
+    cover.append(el('strong', '', 'Ready to play?'), begin);
+    board.append(canvas, grid, ...labels, arrows, marks, cover);
 
     // ---- What is on the board --------------------------------------------
     /** The game that the board shows: the practice board, an earlier position that the chat shows, or the match. */
@@ -105,17 +118,20 @@ Arcade.register('chess', {
         const movable = piece && engine.colour(piece) === position.turn && mine;
         const target = targets.some(({ to }) => to === square);
         element.dataset.square = square;
-        element.className = ['square', (square + (square >> 3)) % 2 === 0 && 'dark', movable && 'own', last && (last.startsWith(name) || last.slice(2, 4) === name) && 'last',
+        element.className = ['square', movable && 'own', last && (last.startsWith(name) || last.slice(2, 4) === name) && 'last',
           check && piece?.toLowerCase() === 'k' && engine.colour(piece) === position.turn && 'check', square === selected && 'selected', target && 'target', target && piece && 'capture'].filter(Boolean).join(' ');
         element.tabIndex = movable || target ? 0 : -1;
         element.setAttribute('aria-label', name + (piece ? `, ${SIDES[engine.colour(piece)]} ${insight.NAMES[piece.toLowerCase()]}` : ''));
-        element.innerHTML = (place % 8 === 0 ? `<span class="label rank">${name[1]}</span>` : '') + (place >= 56 ? `<span class="label file">${name[0]}</span>` : '') + (piece ? drawPiece(piece) : '');
+        element.innerHTML = piece ? drawPiece(piece) : '';
+      });
+      labels.forEach((label, i) => {
+        const name = engine.name(squareAt(i < 8 ? i * 8 : 48 + i, now.user));
+        label.textContent = i < 8 ? name[1] : name[0];
       });
       animate(now, game);
-      renderArrows(now);
-      renderCover(now, game);
-      const words = sentence(now, game);
-      if (line.textContent !== words) line.textContent = words;
+      renderArrows(now, game);
+      cover.hidden = now.kind !== 'live' || view.started;
+      renderInfo(now, game);
     }
 
     /** Slides the piece that just moved, and lets a captured piece fade. */
@@ -144,57 +160,109 @@ Arcade.register('chess', {
       else to.style.zIndex = '';
     }
 
-    /** What the chat draws. Ideas are blue, with numbers when there are more. Dangers are red. */
-    function renderArrows(now) {
+    /** The moves that the chat suggests now. */
+    const ideasNow = () => (pending ? [] : view.ideas);
+
+    /** What the chat draws. Ideas are honey, walnut and birch, with numbers when there are more. Dangers are mahogany. */
+    function renderArrows(now, game) {
+      const ideas = ideasNow();
+      const threats = pending ? [] : view.threats.filter((move) => move.slice(0, 2) !== move.slice(2, 4));
+      const why = game.result && !ideas.length && !threats.length ? whyMate(game) : [];
+      const key = JSON.stringify([ideas, threats, why, now.user, now.moves.length]);
+      if (key === drawn) return;
+      drawn = key;
       const middle = (name) => {
         const square = (name.charCodeAt(0) - 97) + (Number(name[1]) - 1) * 8;
-        return now.user === 'w' ? [square % 8 + 0.5, 7.5 - (square >> 3)] : [7.5 - square % 8, (square >> 3) + 0.5];
+        const [x, y] = now.user === 'w' ? [square % 8, 7 - (square >> 3)] : [7 - (square % 8), square >> 3];
+        return [x * 42 + 21, y * 42 + 21];
       };
-      const arrow = (move, kind, label) => {
-        const [[x1, y1], [x2, y2]] = [middle(move.slice(0, 2)), middle(move.slice(2, 4))];
-        const length = Math.hypot(x2 - x1, y2 - y1);
-        const [dx, dy] = [(x2 - x1) / length, (y2 - y1) / length];
-        const point = (along, aside) => `${(x1 + dx * along - dy * aside).toFixed(3)} ${(y1 + dy * along + dx * aside).toFixed(3)}`;
-        const end = length - 0.12;
-        const shape = `M${point(0.3, 0.09)}L${point(end - 0.36, 0.09)}L${point(end - 0.36, 0.25)}L${point(end, 0)}L${point(end - 0.36, -0.25)}L${point(end - 0.36, -0.09)}L${point(0.3, -0.09)}Z`;
-        const [bx, by] = [x1 + dx * 0.42, y1 + dy * 0.42];
-        return `<g class="${kind}"><path d="${shape}"/>${label ? `<circle cx="${bx}" cy="${by}" r=".2"/><text x="${bx}" y="${by}">${label}</text>` : ''}</g>`;
-      };
-      const [ideas, threats] = pending ? [[], []] : [view.ideas, view.threats];
-      arrows.innerHTML = threats.filter((move) => move.slice(0, 2) !== move.slice(2, 4)).map((move) => arrow(move, 'threat')).join('') +
-        ideas.map((move, i) => arrow(move, 'idea', ideas.length > 1 ? i + 1 : '')).reverse().join('');
+      const between = (move, tone, kind, stop) => wood.arrow(middle(move.slice(0, 2)), middle(move.slice(2, 4)), tone, kind, stop);
+      const one = ideas.length === 1;
+      const ends = ideas.map((move) => move.slice(2, 4));
+      const taken = (name) => squares.find((element) => element.getAttribute('aria-label').startsWith(name))?.querySelector('.piece');
+      arrows.innerHTML = wood.defs + (one ? wood.ring(middle(ends[0]), 'honey') : '') +
+        threats.map((move) => between(move, 'mahogany', 'threat')).join('') +
+        why.map((move) => between(move, 'honey', 'why')).join('') +
+        ideas.map((move, i) => between(move, wood.IDEAS[i], 'idea', one && !taken(ends[0]) ? 4 : 18)).reverse().join('');
+      marks.innerHTML = one ? '' : ideas.map((_, i) => {
+        const [x, y] = middle(ends[i]);
+        const same = ends.slice(0, i).filter((end) => end === ends[i]).length;
+        // A number never hides a piece, or another number.
+        return taken(ends[i]) || same ? wood.disc([x + 12 - same * 24, y - 12], i + 1, wood.IDEAS[i], 9) : wood.disc([x, y], i + 1, wood.IDEAS[i]);
+      }).join('');
+      // The new drawing fades in.
+      for (const layer of [arrows, marks]) layer.replaceWith(layer);
     }
 
-    /** The start screen and the result, over a faded board. */
-    function renderCover(now, game) {
-      const start = now.kind === 'live' && !view.started;
-      // The chat may want to show something on the board after the game.
-      const end = now.kind === 'live' && game.result && !closed && !view.ideas.length && !view.threats.length;
-      const wait = end ? endedAt + 1300 - Date.now() : 0;
-      if (wait > 0) setTimeout(render, wait + 20);
-      const open = start || (end && wait <= 0);
-      if (open && start) [title.textContent, detail.textContent, go.textContent] = ['Ready to play?', '', 'Start game'];
-      else if (open) {
-        const { winner, reason } = game.result;
-        title.textContent = !winner ? 'It’s a draw' : view.mode === 'watch' ? `${SIDES[winner]} wins` : winner === view.user ? 'You won!' : 'You lost';
-        detail.textContent = reason[0].toUpperCase() + reason.slice(1);
-        go.textContent = view.mode === 'watch' ? 'Watch another' : 'Play again';
+    /** One arrow that explains a checkmate: the piece that gives check, or what protects it next to the king. */
+    function whyMate({ position: { board: pieces, turn }, result }) {
+      if (result.reason !== 'checkmate') return [];
+      const king = pieces.indexOf(turn === 'w' ? 'K' : 'k');
+      const [from] = insight.attackersOf(pieces, king, result.winner);
+      const near = Math.max(Math.abs((from % 8) - (king % 8)), Math.abs((from >> 3) - (king >> 3))) === 1;
+      const [a, b] = near ? [insight.attackersOf(pieces, from, result.winner)[0], from] : [from, king];
+      return a === undefined ? [] : [engine.name(a) + engine.name(b)];
+    }
+
+    /** A move in words, such as "Bishop to c4". */
+    function nameOf(uci, { position, legal }) {
+      const move = legal.find((other) => engine.uci(other) === uci);
+      if (!move) return uci;
+      const kind = position.board[move.from].toLowerCase();
+      if (kind === 'k' && Math.abs(move.to - move.from) === 2) return move.to > move.from ? 'Castle king side' : 'Castle queen side';
+      const name = insight.NAMES[kind];
+      const takes = position.board[move.to] || (kind === 'p' && move.from % 8 !== move.to % 8);
+      return `${name[0].toUpperCase()}${name.slice(1)} ${takes ? 'takes' : 'to'} ${engine.name(move.to)}`;
+    }
+
+    /** The words under the board: the ideas of the chat, the result, or one line. */
+    function renderInfo(now, game) {
+      const ideas = ideasNow().map((move, i) => [nameOf(move, game), view.reasons?.[i] ?? '']);
+      const urgent = offline || notice;
+      const result = now.kind === 'live' && game.result && !view.note && !ideas.length;
+      const parts = [];
+      const say = voice === 'declined' ? 'Write' : 'Say';
+      if (!urgent && ideas.length === 1) {
+        const [[name, reason]] = ideas;
+        parts.push(['name', name], ['reason', reason ? reason[0].toUpperCase() + reason.slice(1) : view.note]);
+        parts.push(['line', reason && view.note ? view.note : now.kind === 'past' ? 'Tap the board to go back.' : 'Ask the chat why, or for another idea.']);
+      } else if (!urgent && ideas.length) {
+        ideas.forEach(([name, reason], i) => parts.push(['idea', name, reason, i]));
+        parts.push(['line', view.note || (now.kind === 'past' ? 'Tap the board to go back.' : `${say} ${ideas.length === 2 ? '“one” or “two”' : '“one”, “two” or “three”'}, or move a piece yourself.`)]);
+      } else {
+        if (result) {
+          const { winner, reason } = game.result;
+          const title = !winner ? 'It’s a draw' : view.mode === 'watch' ? `${SIDES[winner]} wins` : winner === view.user ? 'You won!' : 'You lost';
+          parts.push(['result', title, reason[0].toUpperCase() + reason.slice(1), view.mode === 'watch' ? 'Watch another' : 'Play again']);
+        }
+        parts.push(['line', sentence(now, game)]);
       }
-      cover.hidden = !open;
-      root.classList.toggle('covered', !!open);
+      const key = JSON.stringify(parts);
+      if (key === said) return;
+      said = key;
+      info.replaceChildren(...parts.filter(([, text]) => text).map(([type, text, more, extra]) => {
+        if (type === 'idea') {
+          const row = el('div', 'idea');
+          row.innerHTML = `<svg viewBox="-17 -17 34 36" role="img" aria-label="${extra + 1}">${wood.defs}${wood.disc([0, 0], extra + 1, wood.IDEAS[extra])}</svg>`;
+          const words = el('span');
+          words.append(el('strong', '', text), more ? ` ${more}` : '');
+          row.append(words);
+          return row;
+        }
+        if (type === 'result') {
+          const row = el('div', 'result');
+          const words = el('div');
+          words.append(el('p', 'name', text), el('p', '', more));
+          const again = el('button', 'button', extra);
+          again.addEventListener('click', () => change('new_game'));
+          row.append(words, again);
+          return row;
+        }
+        return el('p', type, text);
+      }));
     }
-    go.addEventListener('click', (event) => {
-      event.stopPropagation();
-      change(view.started ? 'new_game' : 'start');
-    });
-    cover.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (!view.started) return;
-      closed = true;
-      render();
-    });
 
-    /** The one line under the board, for what matters most now. */
+    /** One line for what matters most now. */
     function sentence(now, game) {
       if (offline) return 'The game server does not answer. Trying again…';
       if (notice) return notice;
@@ -300,7 +368,8 @@ Arcade.register('chess', {
       }
       const square = squareOf(event.target);
       if (square < 0 || !view) return;
-      if (!view.practice && view.looking !== null) return change('live');
+      // After the end, a tap brings the result back.
+      if (!view.practice && (view.looking !== null || (gameOf(current()).result && (view.note || view.ideas.length || view.threats.length)))) return change('live');
       if (selected >= 0 && square !== selected && tryMove(selected, square)) return;
       selected = isOwn(square) && square !== selected ? square : -1;
       render();
@@ -393,8 +462,6 @@ Arcade.register('chess', {
       if (!before || before.version !== next.version) {
         changedAt = Date.now();
         selected = drag ? selected : -1;
-        if (!result) closed = false;
-        else if (before && !replay(before.moves).result) endedAt = Date.now();
       }
       saved = next.saved;
       arcade.save({ id, saved });
@@ -509,14 +576,22 @@ Arcade.register('chess', {
       };
     }
 
-    /** The board is as large as the frame allows, with room for the line under it. */
+    /** The board is as large as the frame allows, with room for the words under it, or beside it on a low screen. */
     function place() {
       if (!room) return;
       const { width, height } = room;
-      const space = Math.min(width - 12, height ? height - 60 : 440);
-      const size = Math.floor(Math.max(208, space) / 8);
+      const beside = !!height && height < 480 && width - height >= 200;
+      const space = Math.min(width - 12, height ? height - (beside ? 14 : 148) : 440);
+      const size = Math.max(26, Math.floor(space / 8.7));
+      const frame = Math.max(14, Math.floor((space - size * 8) / 2));
+      root.classList.toggle('beside', beside);
       root.style.setProperty('--s', `${size}px`);
-      root.style.width = `${size * 8}px`;
+      root.style.setProperty('--f', `${frame}px`);
+      root.style.width = beside ? '' : `${size * 8 + frame * 2}px`;
+      if (painted !== `${size} ${frame}`) {
+        painted = `${size} ${frame}`;
+        wood.paint(canvas, size, frame);
+      }
       render();
     }
 

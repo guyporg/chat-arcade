@@ -86,7 +86,7 @@ globalThis.ChessSession = (() => {
       auto: match.auto && { paused: match.auto.paused, done: match.auto.done },
       grade: match.moves.length && !(match.mode === 'friend' && !over) ? match.gradeOf(match.moves.length - 1) : null,
       userGrade: match.moves.length > 1 && match.by.at(-1) !== 'user' && match.by.at(-2) === 'user' && match.mode !== 'friend' ? match.gradeOf(match.moves.length - 2) : null,
-      note: match.note, ideas: match.ideas, threats: match.threats,
+      note: match.note, ideas: match.ideas, reasons: match.reasons, threats: match.threats,
       practice: practice && {
         kind: practice.kind, title: practice.title, text: practice.text, fen: practice.fen, user: practice.user, moves: practice.moves, status: practice.status, tries: practice.tries, free: !practice.line,
       },

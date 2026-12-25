@@ -28,6 +28,7 @@
     "puzzles.js",
     "session.js",
     "pieces.js",
+    "wood.js",
     "game.js"
   ],
   "styles": [
