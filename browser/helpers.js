@@ -48,6 +48,16 @@ export async function stop() {
 stop.server = () => new Promise((resolve) => { server.once('exit', resolve); server.kill(); });
 stop.restart = serve;
 
+/** Opens the preview of a planned game, without a chat app. */
+export async function openPreview(id, size, screen) {
+  const [width, height] = SIZES[size];
+  const page = await browser.newPage({ viewport: { width, height } });
+  const errors = [];
+  page.on('pageerror', ({ message }) => errors.push(message));
+  await page.goto(`http://localhost:${PORT}/preview/${id}#${screen}`);
+  return { page, errors };
+}
+
 /** Opens a game the way a chat app does, and collects every error on the page. */
 export async function openGame(id, size, theme = 'light', { result, accept = false } = {}) {
   result ??= await call('get_game_widget', { game_id: id });

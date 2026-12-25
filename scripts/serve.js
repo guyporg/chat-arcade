@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { handleMcp } from '../src/arcade.js';
-import { findGame, widgetHtml } from '../src/games.js';
+import { findGame, previewHtml, widgetHtml } from '../src/games.js';
 
 const port = Number(process.env.PORT ?? 3000);
 const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
@@ -15,6 +15,12 @@ async function route(request) {
   if (pathname === '/') return html(home);
   // /play/solitaire runs a game without a chat, for quick checks while developing.
   if (pathname.startsWith('/play/') && findGame(pathname.slice(6))) return html(widgetHtml);
+  // /preview/spades shows a game that is still a plan.
+  if (pathname === '/preview/spades/plan') {
+    return new Response(readFileSync(new URL('../games/spades/PLAN.md', import.meta.url)), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  const preview = pathname.startsWith('/preview/') && previewHtml(pathname.slice(9));
+  if (preview) return html(preview);
   return html('Not found', 404);
 }
 
