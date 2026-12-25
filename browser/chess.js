@@ -31,6 +31,23 @@ async function eventually(check, message, time = 12000) {
   }
 }
 
+/** True when every square of the board is as the server says. The engine may take any piece, so no square is certain. */
+async function shows(game, match_id) {
+  const { fen } = await state('chess_state', { match_id });
+  const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const rows = fen.split(' ')[0].split('/');
+  for (const [row, text] of rows.entries()) {
+    const cells = [...text.replace(/\d/g, (count) => ' '.repeat(count))];
+    for (const [column, piece] of cells.entries()) {
+      const label = await pieceOn(game, 'abcdefgh'[column] + (8 - row)).catch(() => null);
+      if (label === null) return false;
+      const wanted = piece === ' ' ? null : `${piece === piece.toUpperCase() ? 'White' : 'Black'} ${names[piece.toLowerCase()]}`;
+      if (wanted ? !label.includes(wanted) : /White|Black/.test(label)) return false;
+    }
+  }
+  return true;
+}
+
 async function fits(game) {
   const box = await game.locator('#stage').evaluate((stage) => {
     const parts = [...stage.querySelectorAll('.chess > *')].filter((part) => part.offsetParent && getComputedStyle(part).visibility !== 'hidden').map((part) => [part.className, part.getBoundingClientRect()]);
@@ -51,7 +68,7 @@ for (const size of Object.keys(SIZES)) {
       const answer = await state('chess_move', { match_id, move });
       if (!answer.result) assert.equal(answer.to_move, 'user', answer.summary);
     }
-    await eventually(async () => /White bishop/.test(await pieceOn(game, 'c4')) || /White pawn/.test(await pieceOn(game, 'd3')), 'the board shows the moves');
+    await eventually(() => shows(game, match_id), 'the board shows the moves');
     await game.getByText(/Need a hint|looks like/).waitFor();
     assert.equal(await game.getByRole('button', { name: /Start game|Undo|Hint|Settings/ }).count(), 0, 'only the board');
     await page.waitForTimeout(400);
@@ -200,7 +217,7 @@ test('9. a reopened board finds its match, also after a server restart', async (
   await eventually(async () => (await count(match_id)) === 4, 'the move arrives after the restart', 20000);
   await call('control_game', { session_id: match_id, action: 'exit_full_screen' });
   await page.locator('#reload').click();
-  await eventually(async () => /White pawn/.test(await pieceOn(game, 'd4').catch(() => '')) && /White pawn/.test(await pieceOn(game, 'e4')), 'the reopened board has the match');
+  await eventually(() => shows(game, match_id), 'the reopened board has the match');
   assert.equal(await game.getByText('Ready to play?').isVisible(), false);
   assert.deepEqual(errors, []);
   await page.close();
