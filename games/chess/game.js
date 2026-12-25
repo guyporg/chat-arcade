@@ -33,10 +33,12 @@ Arcade.register('chess', {
     let listening = true; // whether the assistant is at the board
     let remark = { id: 0, text: '' };
     let said = null; // the user's words, on their way to the assistant
-    const limits = { unread: 6000 };
+    const limits = { unread: 6000, silence: 500 };
     let asked = ''; // the last words for the coach
     let askedAt = 0; // when the user said something that the assistant has not answered yet
     let spokenWords = ''; // heard, and not sent yet
+    let gapTimer = 0;
+    let ownIdea = false; // the arrows are the board's own idea, until the coach shows something
     let guesses = []; // what else that may have been
     let typing = false; // the user is writing, so heard words must not replace that
     let heardAt = 0; // when the user last spoke
@@ -252,6 +254,7 @@ Arcade.register('chess', {
       selected = -1;
       changedAt = Date.now();
       marks = { ideas: [], threats: [] };
+      ownIdea = false;
       arcade.save(match);
       render();
       const sides = `The user plays ${SIDES[match.user]} and ${match.coach ? 'you are their coach' : `you play ${SIDES[engine.other(match.user)]}`}.`;
@@ -311,11 +314,13 @@ Arcade.register('chess', {
         // Nobody took the words that were left at the board, so give them back to the user.
         if (coach.unread && asked && askedAt && Date.now() - askedAt > limits.unread) {
           askedAt = 0;
+          clearTimeout(gapTimer);
           if (!say.value) say.value = asked;
           tell('Your coach did not get that. Tap Send.', 10000);
         }
         if (advice) {
           askedAt = 0;
+          clearTimeout(gapTimer);
           talkingUntil = Date.now() + 1000 + advice.length * 65;
         }
       }
@@ -334,13 +339,15 @@ Arcade.register('chess', {
       } else renderInfo();
       if (answer.coach && match.coach && answer.round === match.round && answer.moves.length === match.moves.length) {
         const { ideas, threats } = answer.coach;
-        if (JSON.stringify([ideas, threats]) !== JSON.stringify([marks.ideas, marks.threats])) {
+        if (advice || ideas.length || threats.length) ownIdea = false;
+        if (!ownIdea && JSON.stringify([ideas, threats]) !== JSON.stringify([marks.ideas, marks.threats])) {
           marks = { ideas, threats };
           renderArrows();
         }
       }
       if (news && !match.coach) voice.say(news);
-      if (advice) voice.say(advice);
+      // Sentence by sentence, because some voices only start when they have a whole text.
+      for (const sentence of advice.match(/[^.!?…]+[.!?…]*\s*/g) ?? []) voice.say(sentence.trim());
       playForComputer();
     }
 
@@ -349,7 +356,7 @@ Arcade.register('chess', {
       clearTimeout(poll);
       if (!arcade.inChat) return;
       const quiet = Date.now() - changedAt;
-      const delay = soon ? 0 : quiet > 20 * 60000 ? 60000 : !askedAt && !match.coach && (isMyTurn() || game.result) ? 5000 : 1200;
+      const delay = soon ? 0 : quiet > 20 * 60000 ? 60000 : Date.now() - askedAt < 60000 ? 300 : !askedAt && !match.coach && (isMyTurn() || game.result) ? 5000 : 1200;
       poll = setTimeout(async () => {
         if (soon || !document.hidden) {
           await sync().catch(() => {
@@ -562,6 +569,28 @@ Arcade.register('chess', {
       else if (heard[0].length > 1) ask(heard[0].slice(0, 300));
     }
 
+    /** The coach needs a few seconds, so the board says something at once. When the user wants an idea, it is a real one
+        from the engine. Returns that, so that the coach can go on from there. */
+    function fillGap(words) {
+      clearTimeout(gapTimer);
+      if (match.chatVoice || !/[a-z]/i.test(words)) return '';
+      const best = isMyTurn() && analysis?.key === `${match.round}:${match.moves.length}` ? analysis.list[0].move : '';
+      if (best && /\b(what (should|do|can|could|would) (i|you)|what now|what next|(which|best|good|next) move|hint|ideas?|suggest\w*|recommend\w*|help)\b/i.test(words)) {
+        const move = game.legal.find((legal) => engine.uci(legal) === best);
+        const idea = `One idea: ${spoken.say(engine.toSan(game.position, move, game.legal))}.`;
+        marks = { ideas: [best], threats: [] };
+        ownIdea = true;
+        renderArrows();
+        voice.say(idea, { lang: 'en-US' });
+        return idea;
+      }
+      gapTimer = setTimeout(() => {
+        const fillers = ['Let me look.', 'Good question.', 'Let me think.', 'One moment.'];
+        if (askedAt && !voice.speaking) voice.say(fillers[Math.floor(Math.random() * fillers.length)], { lang: 'en-US' });
+      }, limits.silence);
+      return '';
+    }
+
     /** Gives the user's words to the coach, which answers aloud. */
     async function ask(words) {
       if (!arcade.inChat) {
@@ -576,9 +605,10 @@ Arcade.register('chess', {
       }
       asked = words;
       askedAt = Date.now();
+      const already = fillGap(words);
       // A coach who waits at the board gets the words there. Otherwise nobody would read them, so they go to the chat.
       if (!match.chatVoice && coach.waiting) {
-        said = { id: newId(), text: words };
+        said = { id: newId(), text: words, ...(already && { already }) };
         tell('Sent to your coach');
         return keepInTouch(true);
       }
@@ -586,10 +616,11 @@ Arcade.register('chess', {
       tell('Sending…', 15000);
       const accepted = await arcade.sendMessage(match.chatVoice
         ? words
-        : `${words}\n\n(I said this to you as my chess coach. Call coach_chess with match ${id}, answer in "say", and keep coaching.)`);
+        : `${words}\n\n(I said this to you as my chess coach. Call coach_chess with match ${id}, answer in "say" with one short sentence as fast as you can, and keep coaching.${already ? ` The board has already said: “${already}” Go on from there.` : ''})`);
       if (accepted) tell('Sent to the chat');
       else {
         askedAt = 0;
+        clearTimeout(gapTimer);
         say.value ||= words;
         tell('The chat did not take it. Tap Send again.', 10000);
       }

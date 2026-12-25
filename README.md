@@ -152,6 +152,8 @@ in the page does (`games/chess/bot.js`).
   a move such as "knight to f3", does "take that back", "new game" or "play the second one", and gives everything else
   to the coach: at the board if the coach is waiting there, and otherwise as a chat message. A tap on the eye turns the
   microphone off.
+- **No long silence.** The coach's words only arrive when the assistant has finished writing them. Until then, the board
+  says something short itself. To "what should I do?" it gives the engine's own idea with an arrow, and the coach goes on.
 - **The coach** stays in `coach_chess`. It speaks, shows ideas as numbered blue arrows and threats as red ones, and gets
   the user's words, each new position and the engine's estimates.
 - **The eye** shows its state: listening, hearing, thinking, speaking or closed (`widget/eye.js`).

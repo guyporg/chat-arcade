@@ -44,7 +44,7 @@ function getMatch(id) {
     match = {
       round: -1, user: 'w', moves: [], bubble: '', bubbleId: 0, activeAt: Date.now(), changedAt: Date.now(), overTold: -1, wake: new Set(),
       heardAt: 0, waiting: 0, // the player on the other side
-      voice: false, said: null, saidId: '',
+      voice: false, said: null, saidId: '', already: '',
       coach: null, // while the assistant is the user's coach
       chatVoice: false, voiceSeen: false, replying: null, // while the chat app speaks and listens, and whether the board knows
     };
@@ -301,7 +301,8 @@ async function waitAsCoach(match, id, ctx) {
         Object.assign(coach, { spokenTo: true, seen: key });
         match.said = null;
         return text(
-          `The user said: ${JSON.stringify(words)}. The microphone is always open, so if this was clearly not meant for you, call coach_chess again without "say". Otherwise answer in "say". ` +
+          `The user said: ${JSON.stringify(words)}. The microphone is always open, so if this was clearly not meant for you, call coach_chess again without "say". Otherwise answer in "say" right away: the user is waiting in silence, so do not think long, and use one short sentence. ` +
+          `${match.already ? `The board has already told them: ${JSON.stringify(match.already)} Go on from there, and do not repeat it. ` : ''}` +
           `If they asked you to play a move for them, put it in "play". For a new game or another side, call control_game. ${again}\n` +
           `${mine ? "It is the user's turn." : 'It is not the user\'s turn.'}\n${describe(match, true)}${describeIdeas(match)}`,
         );
@@ -508,7 +509,7 @@ export function register(server) {
         analysis: z
           .object({ key: z.string().max(20), before: z.number().optional(), list: z.array(z.object({ move: z.string().max(5), score: z.number() })).max(3) })
           .optional(),
-        said: z.object({ id: z.string().max(32), text: z.string().max(300) }).optional(),
+        said: z.object({ id: z.string().max(32), text: z.string().max(300), already: z.string().max(200).optional() }).optional(),
       }),
       outputSchema: z.object({
         round: z.number(),
@@ -546,7 +547,7 @@ export function register(server) {
       match.voice = voice;
       // The id stops a repeated request from saying it twice.
       if (said && said.id !== match.saidId) {
-        Object.assign(match, { said: said.text, saidId: said.id });
+        Object.assign(match, { said: said.text, saidId: said.id, already: said.already ?? '' });
         changed(match);
       }
       const { coach } = match;

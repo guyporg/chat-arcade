@@ -186,6 +186,39 @@ for (const size of Object.keys(SIZES)) {
   });
 }
 
+test('the user hears something at once, and the answer of the coach soon after it is there', async () => {
+  const { page, game, session: match_id, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
+  await game.getByRole('button', { name: 'Open the eye: talk to a coach' }).click();
+  const waiting = call('coach_chess', { match_id, say: 'Hello.', computer_opponent: true });
+  await game.getByText('Hello.').waitFor();
+  await waiting; // it is the user's turn, with ideas from the engine
+  const next = call('coach_chess', { match_id });
+  await page.waitForTimeout(1500);
+  const send = async (words) => {
+    await game.getByLabel('Type a move or a question').fill(words);
+    await game.locator('body').evaluate(() => { window.spoken.length = 0; });
+    await game.getByRole('button', { name: 'Send' }).click();
+  };
+  const heard = (text) => game.locator('body').evaluate(async (_, wanted) => {
+    const start = Date.now();
+    while (!window.spoken.some((said) => said.text.includes(wanted)) && Date.now() - start < 5000) await new Promise((resolve) => setTimeout(resolve, 20));
+    return Date.now() - start;
+  }, text);
+  await send('what should I do');
+  const idea = await heard('One idea:');
+  assert.ok(idea < 300, `the idea took ${idea} ms`);
+  assert.equal(await game.locator('.arrows .idea').count(), 1);
+  assert.match((await next).content[0].text, /already told them: "One idea: /);
+  await page.waitForTimeout(700);
+  assert.equal(await game.locator('.arrows .idea').count(), 1, 'the arrow stays while the coach thinks');
+  call('coach_chess', { match_id, say: 'It helps your king. And it is safe.' }).catch(() => {});
+  const answer = await heard('It helps your king.');
+  assert.ok(answer < 900, `the answer took ${answer} ms`);
+  await heard('And it is safe.');
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
 test('when the coach has left the board, Send writes in the chat', async () => {
   const { page, game, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
   await game.getByRole('button', { name: 'Open the eye: talk to a coach' }).click();
