@@ -333,16 +333,18 @@ export function register(server) {
 
   add(
     'chess_show', 'Show something on the chess board',
-    'Draw on the board while you explain: ideas as numbered blue arrows, dangers as red arrows, and a short note under the board. The note is not read aloud, so say it yourself. ' +
+    'Draw on the board while you explain: ideas as wooden arrows, with numbers and their names under the board, dangers as red arrows, and a short note. The words are not read aloud, so say them yourself. ' +
+      'For a hint, one or two ideas with reasons are best. When the user answers with a number, such as "two", play that idea with chess_move. ' +
       'With after_move, the board shows an earlier position, which is how you go through a review: the user has no buttons for that. Send now to go back.',
     {
       ideas: z.array(z.string().max(10)).max(3).optional().describe('Legal moves for who is on turn, such as ["Nf3", "d4"].'),
+      reasons: z.array(z.string().max(60)).max(3).optional().describe('For each idea, why, in a few words that follow the name of the move, such as "aims at the f7 pawn".'),
       threats: z.array(z.string().max(10)).max(3).optional().describe('From square to square, such as ["h4e1"].'),
       note: z.string().max(140).optional().describe('One short sentence.'),
       after_move: z.union([z.number().int().min(0).max(1000), z.literal('now')]).optional()
         .describe('How many single moves were played in the position to show. The review gives it as "position". The arrows then belong to that position.'),
     },
-    async (seat, { match_id: id, ideas, threats, note, after_move: after }) => {
+    async (seat, { match_id: id, ideas, reasons, threats, note, after_move: after }) => {
       const { match } = seat;
       const at = after === 'now' ? null : after;
       if (typeof at === 'number' && at > match.moves.length) return answer(seat, id, `Only ${match.moves.length} moves were played, so nothing changed.`, { error: true });
@@ -354,7 +356,7 @@ export function register(server) {
         if (!move) return answer(seat, id, `"${idea}" is not legal now, so nothing was drawn.`, { error: true });
         moves.push(engine.uci(move));
       }
-      match.show({ note, ...(at !== undefined && { at }), ...(ideas && { ideas: moves }), ...(threats && { threats: threats.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow)) }) });
+      match.show({ note, ...(at !== undefined && { at }), ...(ideas && { ideas: moves, reasons }), ...(threats && { threats: threats.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow)) }) });
       return { content: [{ type: 'text', text: 'It is on the board.' }], structuredContent: { summary: 'It is on the board.', version: match.version } };
     },
   );

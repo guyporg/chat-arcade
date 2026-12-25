@@ -113,6 +113,32 @@ test('2. moves by hand reach the coach, who knows how good they were', async () 
   await page.close();
 });
 
+test('ideas have wooden arrows and numbers, which never hide a piece', async () => {
+  for (const size of Object.keys(SIZES)) {
+    const { page, game, session: match_id, errors } = await begin(size, size === 'small' ? 'dark' : 'light');
+    await call('chess_show', { match_id, ideas: ['Nc3'], reasons: ['brings out a knight'] });
+    await game.getByText('Knight to c3').waitFor();
+    await game.getByText('Brings out a knight').waitFor();
+    assert.equal(await game.locator('.disc').count(), 0, 'one idea needs no number');
+    await page.waitForTimeout(500);
+    await shot(page, `chess-idea-${size}`);
+    await fits(game);
+    await call('chess_show', { match_id, ideas: ['e4', 'Nf3', 'd4'], reasons: ['takes the middle', 'brings out a knight', 'opens a way for the bishop'] });
+    await game.getByText('Pawn to e4').waitFor();
+    await game.getByText('“three”').waitFor();
+    assert.equal(await game.locator('.marks .disc').count(), 3);
+    await page.waitForTimeout(500);
+    await shot(page, `chess-ideas-${size}`);
+    await fits(game);
+    const layers = await game.locator('.board').evaluate((board) => ['.arrows', '.square .piece', '.marks'].map((name) => Number(getComputedStyle(board.querySelector(name)).zIndex)));
+    assert.deepEqual(layers, [1, 2, 3], 'arrows, then pieces, then numbers');
+    await tap(game, 'e2', 'e4');
+    await eventually(async () => (await game.locator('.arrows .idea').count()) === 0, 'a move clears the ideas');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
 test('3. as a partner, the chat can make a move', async () => {
   const { page, game, session: match_id } = await begin('phone');
   await call('chess_control', { match_id, mode: 'together' });

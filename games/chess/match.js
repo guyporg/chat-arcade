@@ -31,7 +31,7 @@ globalThis.ChessMatch = (() => {
       mode: 'coach', user: 'w', level: 3, adaptive: false, style: 'gentle',
       moves: [], by: [], // who made each move: user, assistant or engine
       auto: null, // { side: 'user' | 'both', left, until, speed, paused, done, by }
-      note: '', noteId: 0, ideas: [], threats: [],
+      note: '', noteId: 0, ideas: [], reasons: [], threats: [],
       started: false, // the board shows a start screen before
       looking: null, // the number of moves in an earlier position that the assistant shows
       events: [], eventId: 0, seenAt: Date.now(),
@@ -417,13 +417,13 @@ globalThis.ChessMatch = (() => {
         return { ok: true };
       },
       /** Shows something on the board. At is the number of moves in an earlier position, or null for the position now. */
-      show({ note, ideas, threats, at }) {
+      show({ note, ideas, reasons, threats, at }) {
         if (at !== undefined) {
           Object.assign(match, { looking: at === null || at >= match.moves.length ? null : Math.max(0, at), ideas: [], threats: [] });
           if (note === undefined) match.note = '';
         }
         if (note !== undefined) Object.assign(match, { note, noteId: match.noteId + 1 });
-        if (ideas) match.ideas = ideas;
+        if (ideas) Object.assign(match, { ideas, reasons: reasons ?? [] });
         if (threats) match.threats = threats;
         touch();
       },

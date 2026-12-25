@@ -1,15 +1,19 @@
 // The chess pieces, drawn for this game on a 45 by 45 grid.
 globalThis.ChessPieces = (() => {
-  const base = '<path d="M11 39.5h23V36l-3-2H14l-3 2z"/>';
-  const shapes = {
-    p: '<path d="M18.5 19h8c0 6 2 10 4.5 15H14c2.5-5 4.5-9 4.5-15z"/><circle cx="22.5" cy="14" r="5.8"/>',
-    r: '<path d="M13 9h4.5v3.5h3V9h4v3.5h3V9H32v8l-3 2.5.8 14.5H15.2L16 19.5 13 17z"/>',
-    b: '<path d="M22.5 10c5 4 7 7.5 7 11 0 2.8-1.6 4.8-3.5 6l2.5 7h-12l2.5-7c-1.9-1.2-3.5-3.2-3.5-6 0-3.5 2-7 7-11z"/><circle cx="22.5" cy="7.8" r="2.3"/><path class="detail" d="M22.5 15.5v6M19.5 18.5h6"/>',
-    q: '<path d="M9 14l6 8 2.5-12 5 11 5-11L30 22l6-8-5 20H14z"/><circle cx="9" cy="12.5" r="2"/><circle cx="17.5" cy="8.5" r="2"/><circle cx="27.5" cy="8.5" r="2"/><circle cx="36" cy="12.5" r="2"/>',
-    k: '<path d="M22.5 4v9M19 7.5h7"/><path d="M22.5 16c2-4.5 13-4.5 13 2.5 0 5-4 7.5-6 15.5h-14c-2-8-6-10.5-6-15.5 0-7 11-7 13-2.5z"/><path class="detail" d="M22.5 16v13"/>',
-    n: '<path d="M14 34c0-7 8-9 7.5-15-2 1.5-4 3-6.5 3.5-2 .5-3.5 1.5-4.5.5s-1.5-2.5-.5-4c2-3 3.5-7 7-9.5L17 6l4.5 2.5C29 9 33 17 32 34z"/><circle class="detail" cx="18" cy="14" r=".7"/>',
+  const ball = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+  const FOOT = 'M11 40.5h23c.6 0 1-.4 1-1V38c0-1.7-1.3-3-3-3H13c-1.7 0-3 1.3-3 3v1.5c0 .6.4 1 1 1z';
+  const SHAPES = {
+    p: `M14.5 35c.5-5 4.5-7.5 5-13h6c.5 5.5 4.5 8 5 13zM17 22c-.8 0-1.3-.6-1.3-1.25S16.2 19.5 17 19.5h11c.8 0 1.3.6 1.3 1.25S28.8 22 28 22z${ball(22.5, 14, 5.6)}`,
+    r: 'M14 35c.6-4 1.6-8 1.8-14h13.4c.2 6 1.2 10 1.8 14zM13.5 21v-2.5l-1-1.5V9.5h4.6v3h3.1v-3h4.6v3h3.1v-3h4.6V17l-1 1.5V21z',
+    n: 'M14 35c0-6.5 7-8.5 7.3-14.5-2 1.7-4 2.2-5.8 2.8-1.3.5-1.9 2.2-3.3 2-1.9-.3-2.9-2.7-2.2-4.5 1-2.6 3-4 3.7-6.8.6-2.6 2.3-4.5 4.6-5.5L18 5l4.5 2.7C29.5 8.5 33.5 15 33 24c-.2 4-1 7.5-1 11z',
+    b: `M14.5 35c.8-3 3.5-4.5 4-8h8c.5 3.5 3.2 5 4 8zM22.5 9.5c4.5 3 6.5 6.5 6.5 9.8 0 2.2-1 4-2.5 5.2h-8C17 23.3 16 21.5 16 19.3c0-3.3 2-6.8 6.5-9.8zM16.5 27c-.8 0-1.2-.6-1.2-1.25s.4-1.25 1.2-1.25h12c.8 0 1.2.6 1.2 1.25S29.3 27 28.5 27z${ball(22.5, 7.6, 2.2)}`,
+    q: `M13.5 35L9.5 16l6.5 7 1.8-12 4.7 10.5L27.2 11 29 23l6.5-7-4 19z${ball(9, 14, 2.2)}${ball(17.6, 9, 2.2)}${ball(27.4, 9, 2.2)}${ball(36, 14, 2.2)}`,
+    k: 'M13.5 35c-1.5-5-4.5-7-4.5-12 0-6 8.5-8 13.5-2.5C27.5 15 36 17 36 23c0 5-3 7-4.5 12zM21.3 4.5h2.4v3h3v2.4h-3V17h-2.4V9.9h-3V7.5h3z',
   };
+  const DETAILS = { p: '', r: 'M16.5 21h12', n: 'M18 13.2l.1.1', b: 'M24.5 13.5l-4 5.5', q: 'M15 30.5h15', k: 'M22.5 22v8' };
   /** An SVG for a FEN letter: capitals are White. */
-  return (piece) =>
-    `<svg class="piece ${piece === piece.toUpperCase() ? 'white' : 'black'}" viewBox="0 0 45 45" aria-hidden="true">${base}${shapes[piece.toLowerCase()]}</svg>`;
+  return (piece) => {
+    const kind = piece.toLowerCase();
+    return `<svg class="piece ${piece === kind ? 'black' : 'white'}" viewBox="0 0 45 45" aria-hidden="true"><path d="${FOOT}${SHAPES[kind]}"/><path class="detail" d="${DETAILS[kind]}"/></svg>`;
+  };
 })();

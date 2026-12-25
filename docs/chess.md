@@ -7,6 +7,11 @@ only buttons are **Start game** and **Play again**. Everything else belongs to t
 strength, autoplay, puzzles, openings and the review. The line tells the user what they can ask for now, and the chat gets
 the instruction to suggest something when it fits, and to ask only what it must know.
 
+The board, the frame and the arrows are wood, painted by `wood.js` with no image files. Up to three ideas have an arrow each:
+honey, walnut and birch. Dangers are mahogany. One idea has its name and reason under the board. More ideas get numbers, so
+the user can answer "two". The pieces are drawn above the arrows, so an arrow never hides one. After a checkmate, one arrow shows
+what gives check, or what protects the piece that does.
+
 When the chat explains, it can draw arrows, write a note in the line, and show an earlier position. A tap on the board goes
 back to the game. A move by hand always takes over from autoplay.
 
@@ -54,7 +59,7 @@ changes, and get the new state back.
 | `chess_state` | Look, with the history if needed. In a text chat it can wait for news |
 | `chess_move` | Play what the user said, or its own move, and get the answer of the engine |
 | `chess_analyze` | The position, moves to try, the review, or the user's progress |
-| `chess_show` | Arrows and a short note on the board, and earlier positions for a review |
+| `chess_show` | Ideas with reasons, dangers and a short note, and earlier positions for a review |
 | `chess_autoplay` | Start, pause, resume or stop automatic play |
 | `chess_control` | Start, undo, new game, mode, strength, coaching style, side, invitation |
 | `chess_practice` | Puzzles, the puzzle of the day, own mistakes, openings, what-if |

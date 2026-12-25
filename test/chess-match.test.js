@@ -220,9 +220,9 @@ test('the game waits for its start, and the assistant can show earlier positions
   await state('chess_control', { match_id, action: 'start' });
   assert.equal((await sync()).view.started, true);
   await state('chess_move', { match_id, move: 'e4' });
-  await call('chess_show', { match_id, after_move: 0, ideas: ['d4'], note: 'This was also good.' });
+  await call('chess_show', { match_id, after_move: 0, ideas: ['d4'], reasons: ['opens the middle'], note: 'This was also good.' });
   const { view } = await sync();
-  assert.deepEqual([view.looking, view.ideas, view.note, view.moves.length], [0, ['d2d4'], 'This was also good.', 2]);
+  assert.deepEqual([view.looking, view.ideas, view.reasons, view.note, view.moves.length], [0, ['d2d4'], ['opens the middle'], 'This was also good.', 2]);
   assert.ok((await call('chess_show', { match_id, after_move: 9 })).isError);
   assert.equal((await sync({ type: 'live' })).view.looking, null);
   await call('chess_show', { match_id, after_move: 1 });
