@@ -4,7 +4,7 @@ globalThis.ChessSession = (() => {
   const engine = globalThis.ChessEngine;
   const openings = globalThis.ChessOpenings;
   const puzzles = globalThis.ChessPuzzles;
-  const { SIDES, MODES, STYLES, SPEEDS, LEVELS } = globalThis.ChessMatch;
+  const { SIDES } = globalThis.ChessMatch;
   const opposite = engine.other;
   const userOf = ({ match, friend }) => (friend ? opposite(match.user) : match.user);
   const who = ({ friend }, by) => (friend ? { user: 'friend', friend: 'user' }[by] ?? by : by);
@@ -21,7 +21,7 @@ globalThis.ChessSession = (() => {
 
   function practise(match, { kind, opening }) {
     if (kind === 'what_if') {
-      match.practise({ kind, title: 'What if', text: 'Try moves for both sides. The game waits.', fen: engine.toFen(match.game.position) });
+      match.practise({ kind, title: 'What if', text: 'Moves for both sides. The game waits.', fen: engine.toFen(match.game.position) });
       return 'A board to try moves on is open. Use chess_move for either side, and chess_control with leave_practice to go back.';
     }
     if (kind === 'opening') {
@@ -57,25 +57,11 @@ globalThis.ChessSession = (() => {
   /** Does what the user did on the board. Returns a problem, or nothing. */
   async function apply(seat, { id, type, version, ...rest }) {
     const { match, friend } = seat;
-    const own = match.mode === 'friend';
     const does = {
+      start: () => match.begin(),
       move: () => match.move(String(rest.move), friend ? 'friend' : 'user', { version, request: id }),
-      undo: () => (own ? { ok: false, error: 'There is no undo against a friend.' } : match.undo()),
-      new_game: () => match.restart(friend ? opposite(rest.side ?? userOf(seat)) : rest.side ?? match.user),
-      set: () => {
-        if (friend) return { ok: false, error: 'Your friend chooses this.' };
-        const { mode, level, style, adaptive } = rest;
-        return match.set({ ...(MODES.includes(mode) && { mode }), ...(LEVELS[level - 1] && { level }), ...(STYLES.includes(style) && { style }), ...(typeof adaptive === 'boolean' && { adaptive }) });
-      },
-      autoplay: () => (own ? { ok: false, error: 'Not against a friend.' } : match.play({ turns: Number.isInteger(rest.turns) ? rest.turns : null, speed: SPEEDS[rest.speed] ? rest.speed : 'normal' })),
-      pause: () => match.pause(true),
-      resume: () => match.pause(false),
-      stop: () => match.stopAuto(),
-      speed: () => (SPEEDS[rest.speed] ? match.speed(rest.speed) : { ok: false }),
-      practice: () => (practise(match, { kind: String(rest.kind), opening: rest.opening }) ? { ok: true } : { ok: false, error: 'No puzzles from your own games yet. Finish a game first.' }),
-      leave_practice: () => match.leavePractice(),
-      look: async () => { await match.lookAtPractice(); return { ok: true }; },
-      ask: () => { match.ask(); return { ok: true }; },
+      new_game: () => match.restart(match.user),
+      live: () => { match.show({ at: null }); return { ok: true }; },
       review: async () => {
         const found = await match.review();
         match.lastReview = found && { ...found, round: match.round, count: match.moves.length };
@@ -94,19 +80,18 @@ globalThis.ChessSession = (() => {
     const { practice } = match;
     const over = !!match.game.result;
     return {
-      rev: match.rev, version: match.version, round: match.round, mode: match.mode, user: userOf(seat), level: match.level, adaptive: match.adaptive, style: match.style, friend,
+      rev: match.rev, version: match.version, round: match.round, mode: match.mode, user: userOf(seat), friend,
       moves: match.moves, by: match.by.map((by) => who(seat, by)), actor: match.actor && who(seat, match.actor),
-      scores: match.mode === 'friend' && !over ? [] : match.scores, best: match.mode === 'friend' && !over ? [] : match.analysis?.lines.map(({ move }) => move) ?? [],
-      auto: match.auto && { side: match.auto.side, paused: match.auto.paused, done: match.auto.done, why: match.auto.why, left: match.auto.left, speed: match.auto.speed },
+      started: match.started || match.mode === 'friend', looking: match.looking,
+      auto: match.auto && { paused: match.auto.paused, done: match.auto.done },
       grade: match.moves.length && !(match.mode === 'friend' && !over) ? match.gradeOf(match.moves.length - 1) : null,
-    userGrade: match.moves.length > 1 && match.by.at(-1) !== 'user' && match.by.at(-2) === 'user' && match.mode !== 'friend' ? match.gradeOf(match.moves.length - 2) : null,
-    note: match.note, noteId: match.noteId, ideas: match.ideas, threats: match.threats,
+      userGrade: match.moves.length > 1 && match.by.at(-1) !== 'user' && match.by.at(-2) === 'user' && match.mode !== 'friend' ? match.gradeOf(match.moves.length - 2) : null,
+      note: match.note, ideas: match.ideas, threats: match.threats,
       practice: practice && {
         kind: practice.kind, title: practice.title, text: practice.text, fen: practice.fen, user: practice.user, moves: practice.moves, status: practice.status, tries: practice.tries, free: !practice.line,
-        hint: practice.line?.[practice.moves.length] ?? null, score: practice.analysis?.score ?? null, best: practice.analysis?.lines.map(({ move }) => move) ?? [],
       },
       review: match.lastReview?.round === match.round && match.lastReview.count === match.moves.length ? match.lastReview : null,
-      waiting: match.waiting > 0, code: match.code ?? '', saved: match.save(),
+      waiting: match.waiting > 0, saved: match.save(),
     };
   }
 

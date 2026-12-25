@@ -2,9 +2,13 @@
 
 ## The experience
 
-One line of words at the top, the board, and one row of controls. The line belongs to the coach, next to an eye that shows
-what the coach is doing. It says one sentence and offers at most one button, for whatever matters most now: a note from the
-chat, a mistake that can be taken back, the review, or how to start a voice conversation. Everything else is in the settings.
+The page is a start screen, the board, the result, and one short line of words under the board. There is no menu, and the
+only buttons are **Start game** and **Play again**. Everything else belongs to the chat: hints, undo, new games, modes,
+strength, autoplay, puzzles, openings and the review. The line tells the user what they can ask for now, and the chat gets
+the instruction to suggest something when it fits, and to ask only what it must know.
+
+When the chat explains, it can draw arrows, write a note in the line, and show an earlier position. A tap on the board goes
+back to the game. A move by hand always takes over from autoplay.
 
 The chat app does all the listening and speaking, on the user's own plan. The page has no microphone and no voice, so there is
 never a second voice, and the server needs no key.
@@ -21,7 +25,7 @@ never a second voice, and the server needs no key.
 ```
 coach <-> versus <-> together <-> watch    any change, at any time, and the moves stay
 any mode except watch -> autoplay          the engine plays the user's side: some turns, until a goal, or to the end
-autoplay -> the same mode                  a move by hand, Take over, the end of its turns, its goal, or the end of the game
+autoplay -> the same mode                  a move by hand, a word to the chat, the end of its turns, its goal, or the end of the game
 any mode -> practice -> the same game      what-if, puzzles, openings, own mistakes. The game waits
 coach -> friend                            a friend joins with a code, and all engine help stops
 ```
@@ -46,14 +50,14 @@ changes, and get the new state back.
 | `chess_state` | Look, with the history if needed. In a text chat it can wait for news |
 | `chess_move` | Play what the user said, or its own move, and get the answer of the engine |
 | `chess_analyze` | The position, moves to try, the review, or the user's progress |
-| `chess_show` | Arrows and a short note on the board |
+| `chess_show` | Arrows and a short note on the board, and earlier positions for a review |
 | `chess_autoplay` | Start, pause, resume or stop automatic play |
-| `chess_control` | Undo, new game, mode, strength, coaching style, side, invitation |
+| `chess_control` | Start, undo, new game, mode, strength, coaching style, side, invitation |
 | `chess_practice` | Puzzles, the puzzle of the day, own mistakes, openings, what-if |
 
 Every answer has the same small state: ids, version, mode, roles, FEN, whose turn it is, last move, evaluation, best moves,
 tactics, legal moves, status, and `events` since the assistant last heard. An event says what it was and who did it, so the
-assistant can tell a move of the user from a move of the engine, a wish for coaching, or the end of the game. The long
+assistant can tell a move of the user from a move of the engine, or the end of the game. The long
 explanation comes once, when the game opens.
 
 No tool waits for the user, because a waiting call would keep a voice conversation silent. The exception is `chess_state` with
@@ -74,7 +78,8 @@ Stockfish cannot play so weakly, and it is the engine of the page without a chat
 
 | Idea | State |
 | --- | --- |
-| Interactive coaching, what-if, review, evaluation bar | done |
+| Interactive coaching, what-if, review | done, through the chat |
+| Evaluation bar, captured pieces, move list, settings on the board | built, and then removed for a board without controls. The chat has all of it |
 | Training on own mistakes, puzzle of the day, opening trainer | done. The puzzles were made by `scripts/make-puzzles.js` and checked with Stockfish |
 | Adaptive difficulty | done, in a simple way: one level up after a win, one down after a loss |
 | Commentary | short remarks on the board, and the chat's own words when it is asked |
@@ -84,7 +89,8 @@ Stockfish cannot play so weakly, and it is the engine of the page without a chat
 ## Limits
 
 - Not tested in a real ChatGPT Voice conversation or with real chat apps by an automatic test. The browser tests use a stand-in.
-- A page cannot start the voice conversation. **Start Voice** leaves full screen and says which button to tap.
+- A page cannot start the voice conversation, so the start screen says where to find it.
+- Without the chat there is no undo or hint, because the board has no controls. The page without a chat only plays.
 - The chat cannot speak on its own accord. During autoplay the board shows remarks, and the chat talks when it is asked.
 - Matches live in the server's memory. If the server restarts while no board is open, the match is lost. Friends need a server
   that stays awake, and one restart ends the link between their boards. Accounts and a database would solve both.

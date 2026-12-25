@@ -190,8 +190,11 @@ function tell(seat, before) {
 
 // ---- Tools -------------------------------------------------------------------
 const INTRO = (id, seat) =>
-  `The chess board is open and the game has started: match_id "${id}". ${seat.friend ? 'The user plays against a friend.' : 'You are the user’s coach, and an engine plays against them.'} ` +
-  'Use chess_move when the user says a move, chess_analyze when they ask about the position, chess_autoplay when they want you to take over, and chess_control for another mode, undo or a new game. ' +
+  `The chess board is open: match_id "${id}". ${seat.friend ? 'The user plays against a friend.' : 'You are the user’s coach, and an engine plays against them.'} ` +
+  'The user sees a start screen, and then only the board. It has no menu, so you are the only way to everything else: ' +
+  'hints and ideas (chess_analyze, then chess_show), undo, new games, strength and modes (chess_control), playing for the user (chess_autoplay), puzzles and openings (chess_practice). ' +
+  'Suggest one of these in a few words when it fits, such as a hint after a long pause, taking back a blunder, or a review after the game. Ask only what you need to know, and never list everything. ' +
+  'When the user says a move, call chess_move, which also starts the game. When they say start, call chess_control with start. ' +
   'Every answer has the full state, so trust it and not your memory. Keep spoken answers to one or two short sentences, and say moves in words. ' +
   'If you are not in a voice conversation now, suggest in one short sentence that the user starts Voice in this chat to talk while they play.';
 
@@ -291,7 +294,7 @@ export function register(server) {
         if (!found) return answer(seat, id, 'The game changed during the review. Try again.', { error: true });
         match.lastReview = { ...found, round: match.round, count: match.moves.length };
         match.touch();
-        return answer(seat, id, 'The review of the game. Explain the most important moment first, kindly and in plain words.', { extra: { review: { ...found, moments: found.moments.map(({ fen: _, bestMove: __, ...moment }) => moment) } } });
+        return answer(seat, id, 'The review of the game. Explain the most important moment first, kindly and in plain words. Show it with chess_show: after_move with its position, and the better move as an idea.', { extra: { review: { ...found, moments: found.moments.map(({ fen: _, bestMove: __, ply, ...moment }) => ({ position: ply, ...moment })) } } });
       }
       if (!tries?.length) {
         await settle(match, signal);
@@ -324,22 +327,28 @@ export function register(server) {
 
   add(
     'chess_show', 'Show something on the chess board',
-    'Draw on the board while you explain: ideas as numbered blue arrows, dangers as red arrows, and a short note next to the eye. The note is not read aloud, so say it yourself. Send empty lists to clear the arrows.',
+    'Draw on the board while you explain: ideas as numbered blue arrows, dangers as red arrows, and a short note under the board. The note is not read aloud, so say it yourself. ' +
+      'With after_move, the board shows an earlier position, which is how you go through a review: the user has no buttons for that. Send now to go back.',
     {
       ideas: z.array(z.string().max(10)).max(3).optional().describe('Legal moves for who is on turn, such as ["Nf3", "d4"].'),
       threats: z.array(z.string().max(10)).max(3).optional().describe('From square to square, such as ["h4e1"].'),
-      note: z.string().max(200).optional(),
+      note: z.string().max(140).optional().describe('One short sentence.'),
+      after_move: z.union([z.number().int().min(0).max(1000), z.literal('now')]).optional()
+        .describe('How many single moves were played in the position to show. The review gives it as "position". The arrows then belong to that position.'),
     },
-    async (seat, { match_id: id, ideas, threats, note }) => {
+    async (seat, { match_id: id, ideas, threats, note, after_move: after }) => {
       const { match } = seat;
-      const { position } = match.practice ? match.practiceGame() : match.game;
+      const at = after === 'now' ? null : after;
+      if (typeof at === 'number' && at > match.moves.length) return answer(seat, id, `Only ${match.moves.length} moves were played, so nothing changed.`, { error: true });
+      const past = !match.practice && (at === undefined ? match.looking : at);
+      const { position } = match.practice ? match.practiceGame() : typeof past === 'number' ? engine.replay(match.moves.slice(0, past)) : match.game;
       const moves = [];
       for (const idea of ideas ?? []) {
         const { move } = understand(position, idea);
         if (!move) return answer(seat, id, `"${idea}" is not legal now, so nothing was drawn.`, { error: true });
         moves.push(engine.uci(move));
       }
-      match.show({ note, ...(ideas && { ideas: moves }), ...(threats && { threats: threats.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow)) }) });
+      match.show({ note, ...(at !== undefined && { at }), ...(ideas && { ideas: moves }), ...(threats && { threats: threats.map((arrow) => arrow.toLowerCase()).filter((arrow) => /^([a-h][1-8]){2}$/.test(arrow)) }) });
       return { content: [{ type: 'text', text: 'It is on the board.' }], structuredContent: { summary: 'It is on the board.', version: match.version } };
     },
   );
@@ -373,10 +382,10 @@ export function register(server) {
 
   add(
     'chess_control', 'Change the chess game',
-    'Undo, start a new game, or change how the game is played. Everything except new_game keeps the game going. Modes: coach (an engine plays against the user and you help), versus (you play against the user), ' +
+    'Start the game from the start screen, undo, start a new game, or change how the game is played. Everything except new_game keeps the game going. Modes: coach (an engine plays against the user and you help), versus (you play against the user), ' +
       'together (you and the user share a side against an engine), watch (engines play each other and you comment). Invite gives a code for a friend, who says it to their own assistant.',
     {
-      action: z.enum(['undo', 'new_game', 'leave_practice', 'invite']).optional(),
+      action: z.enum(['start', 'undo', 'new_game', 'leave_practice', 'invite']).optional(),
       mode: z.enum(MODES).optional(),
       level: z.number().int().min(1).max(LEVELS.length).optional().describe(`Strength of the engine: ${LEVELS.map((name, i) => `${i + 1} ${name}`).join(', ')}.`),
       adaptive: z.boolean().optional().describe('True to make the next game harder after a win and easier after a loss.'),
@@ -399,6 +408,10 @@ export function register(server) {
       }
       let done = { ok: true };
       let summary = 'Done.';
+      if (action === 'start') {
+        done = match.begin();
+        summary = 'The game has started. The user can move now.';
+      }
       if (action === 'leave_practice') done = match.leavePractice();
       if (mode || level || adaptive !== undefined || style) done = match.set({ mode, level, adaptive, style });
       if (action === 'undo') {

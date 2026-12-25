@@ -11,7 +11,15 @@ const square = (game, name) => game.locator(`.square[aria-label^="${name}"]`);
 const pieceOn = (game, name) => square(game, name).getAttribute('aria-label');
 const state = async (name, args) => (await call(name, args)).structuredContent;
 const tap = async (game, ...names) => { for (const name of names) await square(game, name).click(); };
-const moves = (game) => game.locator('.moves li button').allTextContents();
+const count = async (match_id) => (await state('chess_state', { match_id })).moves;
+
+/** Opens the board and taps Start game. */
+async function begin(...args) {
+  const opened = await openGame('chess', ...args);
+  await opened.game.getByRole('button', { name: 'Start game' }).click();
+  await opened.game.getByText('Need a hint').waitFor();
+  return opened;
+}
 
 async function eventually(check, message, time = 12000) {
   const end = Date.now() + time;
@@ -25,7 +33,7 @@ async function eventually(check, message, time = 12000) {
 
 async function fits(game) {
   const box = await game.locator('#stage').evaluate((stage) => {
-    const parts = [...stage.querySelectorAll('.chess > *, .chess .tool, .chess .line *')].filter((part) => part.offsetParent && getComputedStyle(part).visibility !== 'hidden').map((part) => [part.className, part.getBoundingClientRect()]);
+    const parts = [...stage.querySelectorAll('.chess > *')].filter((part) => part.offsetParent && getComputedStyle(part).visibility !== 'hidden').map((part) => [part.className, part.getBoundingClientRect()]);
     const edge = (key) => parts.reduce((best, [name, box]) => (box[key] > best[1] ? [name, box[key]] : best), ['', 0]);
     return { bottom: edge('bottom'), right: edge('right'), width: window.innerWidth, height: window.innerHeight };
   });
@@ -35,15 +43,17 @@ async function fits(game) {
 for (const size of Object.keys(SIZES)) {
   test(`1. a match by voice only, on a ${size} screen`, async () => {
     const { page, game, session: match_id, errors } = await openGame('chess', size, size === 'small' ? 'dark' : 'light');
-    await game.getByText('Your turn').waitFor();
+    await game.getByText('Ready to play?').waitFor();
+    await game.getByText('Start Voice').waitFor();
     await shot(page, `chess-start-${size}`);
+    await tap(game, 'e2').catch(() => {}); // nothing moves before the start
     for (const move of ['e4', 'knight to f3', 'bishop to c4', 'd3']) {
       const answer = await state('chess_move', { match_id, move });
-      if (answer.status === 'playing' || answer.status === 'check') assert.equal(answer.to_move, 'user', answer.summary);
+      if (!answer.result) assert.equal(answer.to_move, 'user', answer.summary);
     }
-    await call('chess_show', { match_id, note: 'Castle soon, so that your king is safe.', ideas: [], threats: ['f8c5'] });
-    await game.getByText('Castle soon').waitFor();
-    await eventually(async () => (await moves(game)).length === 8, 'the board shows all moves');
+    await eventually(async () => /White bishop/.test(await pieceOn(game, 'c4')) || /White pawn/.test(await pieceOn(game, 'd3')), 'the board shows the moves');
+    await game.getByText(/Need a hint|looks like/).waitFor();
+    assert.equal(await game.getByRole('button', { name: /Start game|Undo|Hint|Settings/ }).count(), 0, 'only the board');
     await page.waitForTimeout(400);
     await shot(page, `chess-play-${size}`);
     await fits(game);
@@ -52,25 +62,34 @@ for (const size of Object.keys(SIZES)) {
   });
 }
 
+test('start by saying it', async () => {
+  const { page, game, session: match_id } = await openGame('chess', 'phone');
+  await game.getByText('Ready to play?').waitFor();
+  await call('chess_control', { match_id, action: 'start' });
+  await game.getByText('Need a hint').waitFor();
+  await page.close();
+});
+
 test('2. moves by hand reach the coach, who knows how good they were', async () => {
-  const { page, game, session: match_id, messages, errors } = await openGame('chess', 'phone');
+  const { page, game, session: match_id, messages, errors } = await begin('phone');
   await tap(game, 'f2', 'f3');
   assert.match(await pieceOn(game, 'f3'), /White pawn/, 'the move shows at once');
-  await game.getByText('Your turn').waitFor();
+  await page.waitForTimeout(900);
   const seen = await state('chess_state', { match_id });
   assert.deepEqual(seen.events.map(({ type, by }) => `${type} ${by}`), ['move user', 'move engine']);
   assert.ok(seen.user_move.quality && seen.evaluation && seen.engine.startsWith('Stockfish'));
-  await game.getByRole('button', { name: 'Ask your coach' }).click();
-  await eventually(() => messages.some((text) => /What do you think/.test(text)), 'the eye asks the chat');
-  assert.ok((await state('chess_state', { match_id })).events.some(({ type }) => type === 'asks_for_coaching'));
+  await call('chess_show', { match_id, ideas: [seen.legal_moves[0]], threats: ['e7e5'], note: 'Look at the middle of the board.' });
+  await game.getByText('Look at the middle').waitFor();
+  await game.locator('.arrows .idea').waitFor();
+  await shot(page, 'chess-coach');
+  assert.deepEqual(messages, [], 'the board writes nothing in the chat by itself');
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('3. as a partner, the chat can make a move', async () => {
-  const { page, game, session: match_id } = await openGame('chess', 'phone');
+  const { page, game, session: match_id } = await begin('phone');
   await call('chess_control', { match_id, mode: 'together' });
-  await game.getByText('You and the chat').waitFor();
   const answer = await state('chess_move', { match_id, move: 'd4', mine: true });
   assert.match(answer.summary, /^You played D 4\. The engine played/);
   await eventually(async () => /White pawn/.test(await pieceOn(game, 'd4')), 'the move is on the board');
@@ -78,21 +97,21 @@ test('3. as a partner, the chat can make a move', async () => {
 });
 
 test('4. five moves for the user, in one call', async () => {
-  const { page, game, session: match_id } = await openGame('chess', 'phone');
+  const { page, game, session: match_id } = await begin('phone');
   const started = Date.now();
   const answer = await state('chess_autoplay', { match_id, action: 'start', turns: 5 });
   assert.ok(Date.now() - started < 9500);
   assert.equal(answer.autoplay.played, 5, JSON.stringify(answer.autoplay));
   assert.equal(answer.to_move, 'user');
-  await eventually(async () => (await moves(game)).length === 10, 'ten moves are on the board');
+  await game.getByText(/Need a hint|looks like/).waitFor();
   await page.close();
 });
 
 test('5. the match plays to its end by itself, and the board follows', async () => {
-  const { page, game, session: match_id, errors } = await openGame('chess', 'computer');
+  const { page, game, session: match_id, errors } = await begin('computer');
   await call('chess_control', { match_id, level: 1 });
   await call('chess_autoplay', { match_id, action: 'start', speed: 'fast' });
-  await game.getByText('Playing for you').waitFor();
+  await game.getByText('The chat is playing for you').waitFor();
   await page.waitForTimeout(2500);
   await shot(page, 'chess-autoplay');
   const end = await eventually(async () => {
@@ -101,23 +120,24 @@ test('5. the match plays to its end by itself, and the board follows', async () 
   }, 'the game ends', 150000);
   assert.ok(['the user won', 'the user lost', 'draw'].includes(end.result));
   assert.equal(end.autoplay.why, 'The game is over');
-  await game.getByText(/You won|You lost|Draw/).first().waitFor();
+  await game.getByText(/You won|You lost|a draw/).first().waitFor();
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('6. a move by hand, or the button, stops autoplay at once', async () => {
-  const { page, game, session: match_id } = await openGame('chess', 'phone');
+  const { page, game, session: match_id } = await begin('phone');
   await call('chess_autoplay', { match_id, action: 'start', speed: 'slow' });
-  await game.getByRole('button', { name: 'Take over' }).click();
+  await game.getByText('Move a piece to take over').waitFor();
+  await tap(game, 'h2', 'h3');
   await eventually(async () => (await state('chess_state', { match_id })).to_move === 'user', 'the user has control');
-  const { moves: count, autoplay } = await state('chess_state', { match_id });
+  const { moves: played, autoplay } = await state('chess_state', { match_id });
   assert.equal(autoplay.state, 'finished');
   await page.waitForTimeout(3000);
-  assert.equal((await state('chess_state', { match_id })).moves, count, 'nothing plays any more');
+  assert.equal((await state('chess_state', { match_id })).moves, played, 'nothing plays any more');
 
   await call('chess_autoplay', { match_id, action: 'start', speed: 'slow' });
-  await game.getByRole('button', { name: 'Pause' }).click();
+  await call('chess_autoplay', { match_id, action: 'pause' });
   await game.getByText('Paused').first().waitFor();
   await tap(game, 'a2', 'a3');
   await eventually(async () => /White pawn/.test(await pieceOn(game, 'a3')), 'the user plays');
@@ -126,80 +146,77 @@ test('6. a move by hand, or the button, stops autoplay at once', async () => {
 });
 
 test('7. the mode changes during a game, and the game goes on', async () => {
-  const { page, game, session: match_id, messages, errors } = await openGame('chess', 'phone', 'light', { accept: true });
+  const { page, game, session: match_id, messages, errors } = await begin('phone', 'light', { accept: true });
   await tap(game, 'e2', 'e4');
-  await eventually(async () => (await moves(game)).length === 2, 'the engine answers');
-  await game.getByRole('button', { name: 'Settings' }).click();
-  await page.waitForTimeout(250);
-  await shot(page, 'chess-settings');
-  await game.getByRole('button', { name: /Against the chat/ }).click();
-  await eventually(async () => (await state('chess_state', { match_id })).mode === 'versus', 'the mode changes');
+  await eventually(async () => (await count(match_id)) === 2, 'the engine answers');
+  await call('chess_control', { match_id, mode: 'versus' });
+  await page.waitForTimeout(1300);
   await tap(game, 'd2', 'd4');
   await eventually(() => messages.some((text) => /I played d4.*chess_move/.test(text)), 'the chat hears about the move');
   const waiting = await state('chess_state', { match_id });
   assert.equal(waiting.to_move, 'assistant');
   assert.equal((await state('chess_move', { match_id, move: waiting.legal_moves[0] })).to_move, 'user');
   await call('chess_control', { match_id, mode: 'coach' });
-  await eventually(async () => (await moves(game)).length === 4, 'no move was lost');
+  assert.equal(await count(match_id), 4, 'no move was lost');
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('8. the review shows the mistakes, and they become puzzles', async () => {
-  const { page, game, session: match_id, errors } = await openGame('chess', 'phone');
+  const { page, game, session: match_id, errors } = await begin('phone');
   await call('chess_control', { match_id, mode: 'versus' });
   for (const [mine, theirs] of [['f3', 'e5'], ['g4', 'Qh4']]) {
     await call('chess_move', { match_id, move: mine });
     await call('chess_move', { match_id, move: theirs });
   }
-  await game.getByText('You lost by checkmate').waitFor();
-  await game.getByText('Accuracy about').waitFor({ timeout: 10000 });
-  await shot(page, 'chess-review');
-  await game.locator('.moves .mark').first().click();
-  await game.getByText(/was (a|an) .*stronger/).waitFor();
-  await shot(page, 'chess-moment');
-  await game.getByRole('button', { name: 'Back to game' }).click();
-  await game.getByRole('button', { name: 'Practise', exact: true }).click();
-  await game.getByText('From your own game').waitFor();
-  const now = await state('chess_state', { match_id });
-  assert.equal(now.practice.kind, 'my_mistakes');
+  await game.getByText('You lost').waitFor();
+  await game.getByText('Ask the chat to review').waitFor();
+  await shot(page, 'chess-end');
   const { review } = await state('chess_analyze', { match_id, review: true });
-  assert.ok(review.moments.some(({ by, better }) => by === 'user' && better));
+  const worst = review.moments.find(({ by, better }) => by === 'user' && better);
+  await call('chess_show', { match_id, after_move: worst.position, ideas: [worst.better], note: `Here, ${worst.better} was stronger.` });
+  await game.getByText('was stronger').waitFor();
+  await game.locator('.arrows .idea').waitFor();
+  assert.ok(await game.getByText('You lost').isHidden(), 'the result makes room');
+  await page.waitForTimeout(400);
+  await shot(page, 'chess-review');
+  await tap(game, 'a4'); // back to the end
+  await game.getByText('You lost').waitFor();
+  await eventually(async () => !(await call('chess_practice', { match_id, kind: 'my_mistakes' })).isError, 'the mistake is a puzzle now');
+  await game.getByText('From your own game').waitFor();
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('9. a reopened board finds its match, also after a server restart', async () => {
-  const { page, game, errors } = await openGame('chess', 'phone');
+  const { page, game, session: match_id, errors } = await begin('phone');
   await tap(game, 'e2', 'e4');
-  await eventually(async () => (await moves(game)).length === 2, 'the engine answers');
-  const before = await moves(game);
+  await eventually(async () => (await count(match_id)) === 2, 'the engine answers');
+  await page.waitForTimeout(1300);
   await stop.server();
   await tap(game, 'd2', 'd4');
   await game.getByText('does not answer').waitFor();
   await stop.restart();
-  await eventually(async () => (await moves(game)).length === 4, 'the move arrives after the restart', 20000).catch(async (error) => { await shot(page, 'chess-restart'); console.log(errors, await moves(game), await page.locator('#log').textContent().then((log) => log.slice(-900))); throw error; });
-  assert.deepEqual((await moves(game)).slice(0, 2), before);
-  await page.keyboard.press('Escape');
-  await game.locator('.tool.full').click();
+  await eventually(async () => (await count(match_id)) === 4, 'the move arrives after the restart', 20000);
+  await call('control_game', { session_id: match_id, action: 'exit_full_screen' });
   await page.locator('#reload').click();
-  await eventually(async () => (await moves(game)).length === 4, 'the reopened board has the match');
+  await eventually(async () => /White pawn/.test(await pieceOn(game, 'd4').catch(() => '')) && /White pawn/.test(await pieceOn(game, 'e4')), 'the reopened board has the match');
+  assert.equal(await game.getByText('Ready to play?').isVisible(), false);
   assert.deepEqual(errors, []);
   await page.close();
 });
 
 test('10. a whole game on a phone, by touch', async () => {
-  const { page, game, session: match_id, errors } = await openGame('chess', 'small');
+  const { page, game, session: match_id, errors } = await begin('small');
   await call('chess_control', { match_id, level: 1 });
   let played = 0;
   for (; played < 90; played++) {
     const now = await state('chess_state', { match_id });
     if (now.result) break;
     const best = now.best[0].split(' ')[0];
-    await game.locator('.tool.hint').click();
-    const arrow = game.locator('.arrows .idea');
-    await arrow.first().waitFor();
-    // The hint and the coach agree, so the user can follow the arrow.
+    // The user asks for a hint, and follows the arrow that the chat draws.
+    await call('chess_show', { match_id, ideas: [best] });
+    await game.locator('.arrows .idea').first().waitFor();
     const uci = await game.locator('body').evaluate((_, [fen, san]) => {
       const position = window.ChessEngine.fromFen(fen);
       return window.ChessEngine.uci(window.ChessEngine.parseMove(position, san));
@@ -210,26 +227,22 @@ test('10. a whole game on a phone, by touch', async () => {
   }
   const { result } = await state('chess_state', { match_id });
   assert.ok(result, `no result after ${played} moves`);
-  await game.getByText('Accuracy about').waitFor({ timeout: 15000 });
+  await game.getByRole('button', { name: 'Play again' }).click();
+  await game.getByText('Need a hint').waitFor();
+  assert.equal(await count(match_id), 0);
   assert.deepEqual(errors, []);
   await page.close();
 });
 
-test('looking back, trying moves, and puzzles leave the game alone', async () => {
-  const { page, game, session: match_id, errors } = await openGame('chess', 'computer', 'dark');
+test('trying moves, and openings, leave the game alone', async () => {
+  const { page, game, session: match_id, errors } = await begin('computer', 'dark');
   await tap(game, 'e2', 'e4');
-  await eventually(async () => (await moves(game)).length === 2, 'the engine answers');
-  await game.getByRole('button', { name: 'Move before' }).click();
-  await game.getByRole('button', { name: 'Move before' }).click();
-  assert.match(await pieceOn(game, 'e2'), /White pawn/);
-  await game.getByRole('button', { name: 'Back to game' }).click();
-  await game.getByRole('button', { name: 'Try moves' }).click();
-  await game.getByText('What if').waitFor();
+  await eventually(async () => (await count(match_id)) === 2, 'the engine answers');
+  await call('chess_practice', { match_id, kind: 'what_if' });
+  await game.getByText('Try any moves').waitFor();
   await tap(game, 'd2', 'd4');
   await eventually(async () => /White pawn/.test(await pieceOn(game, 'd4')), 'the try is on the board');
-  await page.waitForTimeout(600);
-  await shot(page, 'chess-what-if');
-  await game.getByRole('button', { name: 'Back to game' }).click();
+  await call('chess_control', { match_id, action: 'leave_practice' });
   await eventually(async () => /White pawn/.test(await pieceOn(game, 'd2')), 'the game is as it was');
 
   await call('chess_practice', { match_id, kind: 'opening', opening: 'Italian Game' });
@@ -247,7 +260,8 @@ test('two friends play on two boards', async () => {
   const one = await openGame('chess', 'phone');
   const { code } = await state('chess_control', { match_id: one.session, action: 'invite' });
   const two = await openGame('chess', 'phone', 'dark', { result: await call('get_game_widget', { game_id: 'chess', code }) });
-  await two.game.getByText('Your friend').first().waitFor();
+  await one.game.getByText('Need a hint').waitFor();
+  assert.equal(await two.game.getByText('Ready to play?').isVisible(), false);
   await tap(one.game, 'e2', 'e4');
   await eventually(async () => /White pawn/.test(await pieceOn(two.game, 'e4')), 'the friend sees the move');
   await tap(two.game, 'c7', 'c5');

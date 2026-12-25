@@ -179,10 +179,6 @@ window.Arcade = (() => {
           return null;
         }
       },
-      isFullscreen,
-      enterFullscreen: () => setDisplayMode('fullscreen'),
-      /** Goes back into the chat, where the user can reach the message box. */
-      leaveFullscreen: () => { if (isFullscreen()) setDisplayMode('inline'); },
     }, details);
     applyContext(bridge?.context);
     if (isNew) startInFullscreen();

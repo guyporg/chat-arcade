@@ -31,7 +31,9 @@ globalThis.ChessMatch = (() => {
       mode: 'coach', user: 'w', level: 3, adaptive: false, style: 'gentle',
       moves: [], by: [], // who made each move: user, assistant or engine
       auto: null, // { side: 'user' | 'both', left, until, speed, paused, done, by }
-      note: '', noteId: 0, ideas: [], threats: [], asked: 0,
+      note: '', noteId: 0, ideas: [], threats: [],
+      started: false, // the board shows a start screen before
+      looking: null, // the number of moves in an earlier position that the assistant shows
       events: [], eventId: 0, seenAt: Date.now(),
       practice: null, // a position beside the game: { kind, title, text, fen, user, line, moves, status, tries }
     };
@@ -63,6 +65,9 @@ globalThis.ChessMatch = (() => {
     function changed() {
       stamp++;
       match.version++;
+      match.looking = null;
+      match.note = '';
+      if (match.moves.length) match.started = true;
       match.ideas = [];
       match.threats = [];
       touch();
@@ -142,7 +147,7 @@ globalThis.ChessMatch = (() => {
       match.practice = { kind, title, text, fen, user, line, moves: [], status: 'playing', tries: 0, analysis: null };
       log('practice', { kind, title });
       stamp++;
-      Object.assign(match, { ideas: [], threats: [], version: match.version + 1 });
+      Object.assign(match, { ideas: [], threats: [], note: '', looking: null, started: true, version: match.version + 1 });
       touch();
       if (line && engine.fromFen(fen).turn !== user) answer();
     }
@@ -355,7 +360,7 @@ globalThis.ChessMatch = (() => {
 
       /** Starts a new game with the same settings. */
       restart(user = match.user, moves = []) {
-        Object.assign(match, { round: match.round + 1, user, moves, by: moves.map(() => 'engine'), auto: null, note: '', noteId: match.noteId + 1, practice: null });
+        Object.assign(match, { round: match.round + 1, user, moves, by: moves.map(() => 'engine'), auto: null, practice: null, started: true });
         analyses = [];
         game = engine.replay(moves);
         log('new_game', { user: SIDES[user] });
@@ -369,6 +374,7 @@ globalThis.ChessMatch = (() => {
         if (mode && mode !== match.mode) {
           match.auto = mode === 'watch' ? newAuto({ side: 'both' }) : null;
           match.mode = mode;
+          if (mode === 'watch') match.started = true;
           log('mode', { mode });
         }
         Object.assign(match, { ...(level && { level }), ...(style && { style }), ...(adaptive !== undefined && { adaptive }) });
@@ -383,6 +389,7 @@ globalThis.ChessMatch = (() => {
       /** Lets the engine play for the user, or for both sides when the user only watches. */
       play({ turns = null, until = 'end', speed = 'normal' } = {}) {
         if (game.result) return refuse('The game is over.');
+        match.started = true;
         match.auto = newAuto({ side: match.mode === 'watch' ? 'both' : 'user', left: turns, until, speed });
         log('autoplay_started', { turns, until });
         stamp++;
@@ -399,36 +406,37 @@ globalThis.ChessMatch = (() => {
         drive();
         return { ok: true };
       },
-      speed(speed) {
-        if (match.auto) match.auto.speed = speed;
-        touch();
-        return { ok: true };
-      },
       stopAuto(why = 'You took over') {
         endAuto(why);
         return { ok: true };
       },
 
-      show({ note, ideas, threats }) {
+      begin() {
+        match.started = true;
+        touch();
+        return { ok: true };
+      },
+      /** Shows something on the board. At is the number of moves in an earlier position, or null for the position now. */
+      show({ note, ideas, threats, at }) {
+        if (at !== undefined) {
+          Object.assign(match, { looking: at === null || at >= match.moves.length ? null : Math.max(0, at), ideas: [], threats: [] });
+          if (note === undefined) match.note = '';
+        }
         if (note !== undefined) Object.assign(match, { note, noteId: match.noteId + 1 });
         if (ideas) match.ideas = ideas;
         if (threats) match.threats = threats;
         touch();
       },
-      ask() {
-        match.asked++;
-        log('asks_for_coaching');
-        touch();
-      },
 
       /** What a board keeps, so that it can bring the match back after a server restart. */
-      save: () => ({ version: match.version, round: match.round, mode: match.mode, user: match.user, level: match.level, adaptive: match.adaptive, style: match.style, moves: match.moves, by: match.by }),
+      save: () => ({ version: match.version, round: match.round, mode: match.mode, user: match.user, level: match.level, adaptive: match.adaptive, style: match.style, moves: match.moves, by: match.by, started: match.started }),
       restore(saved) {
         const replayed = Array.isArray(saved?.moves) && engine.replay(saved.moves);
         if (!replayed) return false;
-        const { version = 1, round = 0, mode, user, level, adaptive, style, moves, by } = saved;
+        const { version = 1, round = 0, mode, user, level, adaptive, style, moves, by, started } = saved;
         Object.assign(match, {
           version: Number.isInteger(version) ? version : 1, round: Number.isInteger(round) ? round : 0, moves, by: Array.isArray(by) && by.length === moves.length ? by : moves.map(() => 'user'),
+          started: !!started || moves.length > 0,
           mode: MODES.includes(mode) ? mode : 'coach', user: user === 'b' ? 'b' : 'w', level: LEVELS[level - 1] ? level : 3, adaptive: !!adaptive, style: STYLES.includes(style) ? style : 'gentle',
         });
         analyses = [];
