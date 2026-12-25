@@ -33,6 +33,18 @@ const { tools } = await rpc('tools/list');
 const { games } = (await rpc('tools/call', { name: 'search_games', arguments: {} })).structuredContent;
 if (!games.length) throw new Error('The server has no games.');
 for (const { id } of games) await rpc('tools/call', { name: 'get_game_widget', arguments: { game_id: id } });
+// Plays two moves of chess, to see that the engine works there, and how fast.
+const { match_id } = (await rpc('tools/call', { name: 'get_game_widget', arguments: { game_id: 'chess' } })).structuredContent;
+const times = [];
+let engine = '';
+for (const move of ['e4', 'Nf3', 'Nc3']) {
+  const started = Date.now();
+  const state = (await rpc('tools/call', { name: 'chess_move', arguments: { match_id, move } })).structuredContent;
+  if (state.to_move !== 'user') throw new Error(`The engine did not answer ${move}: ${state.summary}`);
+  engine = state.engine;
+  times.push(`${((Date.now() - started) / 1000).toFixed(1)} s`);
+}
+console.log(`Chess: ${engine} answered in ${times.join(', ')}`);
 const uri = tools.find(({ name }) => name === 'get_game_widget')._meta.ui.resourceUri;
 const page = (await rpc('resources/read', { uri })).contents[0].text;
 for (const { id } of games) if (!page.includes(`Arcade.register('${id}'`)) throw new Error(`${id} is missing from the page.`);
