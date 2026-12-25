@@ -8,8 +8,10 @@
   "actions": {
     "new_game": "Start a new game with the same sides",
     "play_white": "Start a new game in which the user plays White",
-    "play_black": "Start a new game in which the user plays Black"
+    "play_black": "Start a new game in which the user plays Black",
+    "voice_on": "Read your moves and remarks aloud in the game",
+    "voice_off": "Stop reading aloud"
   },
-  "scripts": ["engine.js", "pieces.js", "game.js"],
+  "scripts": ["engine.js", "spoken.js", "pieces.js", "game.js"],
   "styles": ["style.css"]
 }

@@ -46,10 +46,10 @@ after(async () => {
   server?.kill();
 });
 
-/** Opens a game the way a chat app does, and collects every error on the page. */
-async function openGame(id, size, theme = 'light') {
+/** Opens a game the way a chat app does, and collects every error on the page. Prepare runs in the page first. */
+async function openGame(id, size, theme = 'light', prepare) {
   const result = await call('get_game_widget', { game_id: id });
-  const data = JSON.stringify({ html, args: { game_id: id }, result }).replaceAll('<', '\\u003c');
+  const data = JSON.stringify({ html: prepare ? html.replace('<head>', () => `<head><script>(${prepare})()</script>`) : html, args: { game_id: id }, result }).replaceAll('<', '\\u003c');
   const [width, height] = SIZES[size];
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
@@ -106,6 +106,67 @@ test('a move in chess reaches the chat, and its answer reaches the board', async
   call('play_chess_move', { match_id: session, move: 'e5', bubble: 'Hello!' }).catch(() => {});
   await game.getByText('Hello!').waitFor();
   assert.match(await game.locator('[aria-label^="e5"]').getAttribute('aria-label'), /Black pawn/);
+  await page.close();
+});
+
+/** Stands in for the microphone and the voice of a device. */
+const fakeVoice = () => {
+  window.spoken = [];
+  Object.defineProperty(window, 'speechSynthesis', { value: { speaking: false, cancel() {}, speak: ({ text }) => { if (text) window.spoken.push(text); } } });
+  window.SpeechRecognition = class {
+    start() {
+      window.hear = (...guesses) => {
+        this.onresult({ results: [guesses.map((transcript) => ({ transcript }))] });
+        this.onend();
+      };
+      this.onstart();
+    }
+    stop() { this.onend(); }
+    abort() {}
+  };
+};
+
+test('chess is played by voice, and the chat answers aloud', async () => {
+  const { page, game, session, errors } = await openGame('chess', 'phone', 'light', fakeVoice);
+  const hear = (...guesses) => game.locator('body').evaluate((_, words) => window.hear(...words), guesses);
+  const spoken = () => game.locator('body').evaluate(() => window.spoken);
+  const mic = game.getByRole('button', { name: 'Speak a move or a question' });
+  const waiting = call('wait_for_chess_move', { match_id: session });
+  await mic.click();
+  await game.getByText('Listening').waitFor();
+  await page.screenshot({ path: new URL('chess-voice.png', shots).pathname });
+  await hear('eat', 'e four');
+  assert.match((await waiting).content[0].text, /The user played e4.*read aloud/s);
+
+  const next = call('play_chess_move', { match_id: session, move: 'Nf6', bubble: 'Your centre looks strong.' });
+  await game.getByText('Your centre looks strong.').waitFor();
+  assert.deepEqual(await spoken(), ['Knight F 6', 'Your centre looks strong.']);
+  await mic.click();
+  await hear('why did you play <b>that</b>');
+  assert.match((await next).content[0].text, /said aloud at the board: "why did you play/);
+  call('play_chess_move', { match_id: session, bubble: 'To attack your pawn.' }).catch(() => {});
+  await game.getByText('To attack your pawn.').waitFor();
+  assert.equal((await spoken()).at(-1), 'To attack your pawn.');
+
+  await mic.click();
+  await hear('queen to h8');
+  await game.getByText('You cannot play').waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+});
+
+test('without a microphone, chess takes typed or dictated words', async () => {
+  const { page, game, session } = await openGame('chess', 'phone', 'light', () => {
+    window.SpeechRecognition = class {
+      start() { this.onerror({ error: 'not-allowed' }); this.onend(); }
+    };
+  });
+  const waiting = call('wait_for_chess_move', { match_id: session });
+  await game.getByRole('button', { name: 'Speak a move or a question' }).click();
+  await game.getByLabel('Type a move or a question').fill('knight to f3');
+  await page.screenshot({ path: new URL('chess-typing.png', shots).pathname });
+  await game.getByLabel('Type a move or a question').press('Enter');
+  assert.match((await waiting).content[0].text, /The user played Nf3/);
   await page.close();
 });
 

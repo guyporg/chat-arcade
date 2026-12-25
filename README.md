@@ -10,6 +10,7 @@ Claude, ChatGPT and other chat apps that support it.
 
 - **Solitaire:** classic Klondike for one player.
 - **Chess:** you play against the chat. You move on the board, and the assistant answers with its own move.
+  You can also play by voice.
 - **Bridge:** you play South. The chat brings the other three players, one sub-agent for each if it can. The computer
   plays for empty seats.
 - **Pairs, Follow the Lights, Shopping List, What's Missing? and Gentle Sudoku:** calm memory games with large
@@ -22,12 +23,12 @@ Claude, ChatGPT and other chat apps that support it.
 | `search_games` | `query` (optional) | Finds games. With no query, lists them all. |
 | `get_game_widget` | `game_id` | Opens a playable game in the chat. |
 | `control_game` | `session_id`, `action` | Does what the user asks for in an open game: new game, undo, sides, full screen. |
-| `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, may say something in a bubble, and waits for the user. |
+| `play_chess_move` | `match_id`, `move`, `bubble` | The assistant moves, says something in a bubble, or both, and waits for the user. |
 | `wait_for_chess_move` | `match_id` | The assistant waits at the board for the user's move. |
 | `sync_game` | `session_id`, `done` | Used by the game only, to learn what the assistant wants. |
 | `play_bridge` | `match_id`, `seats`, `action`, `bubble` | A player from the chat makes a call or plays a card, then waits for the next turn. |
 | `sync_bridge` | `match_id`, `step`, `action`, `restore` | Used by the bridge table only. |
-| `sync_chess_match` | `match_id`, `round`, `user`, `moves` | Used by the board only, to exchange moves. |
+| `sync_chess_match` | `match_id`, `round`, `user`, `moves`, `voice`, `said` | Used by the board only, to exchange moves and pass on what the user said. |
 
 ## Run it locally
 
@@ -139,6 +140,18 @@ scripts/          Local server, stdio server, setup, preview and smoke test
 browser/          Tests in a real browser
 test-host/        Stand-in chat app for previews
 ```
+
+## Chess by voice (proof of concept)
+
+The microphone button on the chess board listens once. A move, such as "knight to f3", is played at once. Anything else,
+such as "why did you do that?", goes to the assistant through the waiting tool call. From then on the board reads the
+assistant's moves and remarks aloud. The user can ask the chat to stop or start that (`voice_off`, `voice_on`).
+
+- `widget/voice.js` uses the browser's own speech recognition and voices, so it needs no key. The browser may send the
+  sound to its maker's speech service. The Chat Arcade server only gets the text.
+- Moves are heard in English. Remarks are read in the language they are written in, if the device has a voice for it.
+- The page asks the chat app for the microphone (`_meta.ui.permissions`). If the app or browser refuses, the button
+  opens a text field, where the user can type or use the keyboard's dictation. Answers are still read aloud.
 
 ## Bridge with sub-agents
 

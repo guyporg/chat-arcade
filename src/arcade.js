@@ -88,6 +88,7 @@ export function createServer() {
   const uiMeta = {
     ui: {
       csp: { connectDomains: [], resourceDomains: [] }, // the page is self-contained
+      permissions: { microphone: {} }, // to play by voice. A chat app may refuse it.
       prefersBorder: true,
       availableDisplayModes: ['inline', 'fullscreen'],
     },

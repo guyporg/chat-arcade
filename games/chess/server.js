@@ -28,7 +28,7 @@ function getMatch(id) {
   let match = matches.get(id);
   if (!match) {
     // Round -1 means that no board has sent this game yet.
-    match = { round: -1, user: 'w', moves: [], bubble: '', bubbleId: 0, activeAt: Date.now(), heardAt: 0, waiting: 0, overTold: -1, wake: new Set() };
+    match = { round: -1, user: 'w', moves: [], bubble: '', bubbleId: 0, voice: false, said: null, saidId: '', activeAt: Date.now(), heardAt: 0, waiting: 0, overTold: -1, wake: new Set() };
     if (matches.size >= MAX_MATCHES) matches.delete(matches.keys().next().value);
   }
   matches.delete(id);
@@ -67,12 +67,13 @@ function describe({ user, moves }) {
     `FEN: ${engine.toFen(position)}`,
     ...rows,
     '  a b c d e f g h',
-    `Your legal moves: ${legal.map((move) => engine.toSan(position, move, legal)).join(', ')}`,
+    `${position.turn === user ? "The user's" : 'Your'} legal moves: ${legal.map((move) => engine.toSan(position, move, legal)).join(', ')}`,
   ].join('\n');
 }
 
 const text = (value, extra = {}) => ({ content: [{ type: 'text', text: value }], ...extra });
 const KEEP_QUIET = 'Do not write in the chat between moves.';
+const ALOUD = 'The user is playing by voice and your bubble is read aloud, so give every move a bubble of one or two short spoken sentences. Your move itself is announced for you. ';
 
 /** Waits at the board until the assistant has something to do. */
 async function waitAtBoard(match, ctx) {
@@ -91,8 +92,18 @@ async function waitAtBoard(match, ctx) {
         const outcome = !result.winner ? 'It is a draw' : result.winner === match.user ? 'The user won' : 'You won';
         return text(`${san.at(-1)}. The game is over. ${outcome} by ${result.reason}. Call wait_for_chess_move once more in case the user starts a new game. ${KEEP_QUIET}`);
       }
-      if (seen && !result && position.turn !== match.user) {
-        return text(`${san.length ? `The user played ${san.at(-1)}.` : 'A new game. You start.'} It is your turn: call play_chess_move. ${KEEP_QUIET}\n${describe(match)}`);
+      const yourTurn = seen && !result && position.turn !== match.user;
+      const words = match.said ? `The user said aloud at the board: ${JSON.stringify(match.said)}. ` : '';
+      const voice = match.voice ? ALOUD : '';
+      match.said = null;
+      if (words && !yourTurn) {
+        return text(
+          `${words}Answer now: call play_chess_move with a bubble and no move. ` +
+          `If they asked for something that control_game does, such as a new game, call that first. ${voice}${KEEP_QUIET}\n${describe(match)}`,
+        );
+      }
+      if (yourTurn) {
+        return text(`${words}${words && 'Answer it in the bubble of your move. '}${san.length ? `The user played ${san.at(-1)}.` : 'A new game. You start.'} It is your turn: call play_chess_move. ${voice}${KEEP_QUIET}\n${describe(match)}`);
       }
       const giveUp = seen ? match.activeAt + (result ? limits.rematch : limits.away) : started + limits.connect;
       if (now >= giveUp) {
@@ -136,10 +147,11 @@ export function register(server) {
       description:
         "Play your own move in the user's chess game against you, then wait at the board for the user's answer. " +
         'The result gives the user\'s next move, so call this again and again until the game ends. ' +
+        'Leave move out to only say something, such as an answer to what the user said aloud. ' +
         'Choose good moves yourself. Talk to the user only through "bubble", never with chat text between moves.',
       inputSchema: z.object({
         match_id: matchId,
-        move: z.string().max(10).describe('Your move, such as "Nf6", "exd5", "O-O", "e8=Q" or "g8f6".'),
+        move: z.string().max(10).optional().describe('Your move, such as "Nf6", "exd5", "O-O", "e8=Q" or "g8f6".'),
         bubble: z
           .string()
           .max(300)
@@ -151,13 +163,18 @@ export function register(server) {
     async ({ match_id, move, bubble }, ctx) => {
       const match = getMatch(match_id);
       match.heardAt = Date.now();
+      const remark = (bubble ?? '').trim().slice(0, 140);
+      if (!move) {
+        if (remark) Object.assign(match, { bubble: remark, bubbleId: match.bubbleId + 1 });
+        return waitAtBoard(match, ctx);
+      }
       const { position, result } = engine.replay(match.moves);
       // Not the assistant's turn: wait instead, which also covers a server that has just restarted.
       if (match.round < 0 || result || position.turn === match.user) return waitAtBoard(match, ctx);
       const found = engine.parseMove(position, move);
       if (!found) return text(`"${move}" is not a legal move here. Choose one of your legal moves.\n${describe(match)}`, { isError: true });
       match.moves = [...match.moves, engine.uci(found)];
-      match.bubble = (bubble ?? '').trim().slice(0, 140);
+      match.bubble = remark;
       match.bubbleId++;
       changed(match);
       return waitAtBoard(match, ctx);
@@ -190,6 +207,8 @@ export function register(server) {
         round: z.number().int().min(0).max(10000),
         user: z.enum(['w', 'b']),
         moves: z.array(z.string().max(5)).max(1000),
+        voice: z.boolean().optional(),
+        said: z.object({ id: z.string().max(32), text: z.string().max(300) }).optional(),
       }),
       outputSchema: z.object({
         round: z.number(),
@@ -202,13 +221,19 @@ export function register(server) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { ui: { visibility: ['app'] } },
     },
-    async ({ match_id, round, user, moves }) => {
+    async ({ match_id, round, user, moves, voice = false, said }) => {
       const match = getMatch(match_id);
       // A newer round wins, then the longer game. If two games differ, the server's copy wins.
       if (round > match.round || (round === match.round && moves.length > match.moves.length && extendsGame(moves, match.moves))) {
         if (!engine.replay(moves)) return text('These moves are not legal.', { isError: true });
         if (round !== match.round) match.bubble = '';
         Object.assign(match, { round, user, moves });
+        changed(match);
+      }
+      match.voice = voice;
+      // The id stops a repeated request from saying it twice.
+      if (said && said.id !== match.saidId) {
+        Object.assign(match, { said: said.text, saidId: said.id });
         changed(match);
       }
       const listening = match.waiting > 0 || Date.now() - match.heardAt < limits.thinking;

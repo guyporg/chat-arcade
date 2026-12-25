@@ -96,6 +96,24 @@ test('the assistant stays at the board for a whole game', async () => {
   assert.match(await third, /A new game\. You start\..*You play White/s);
 });
 
+test('the assistant hears what the user says, and answers without a move', async () => {
+  const id = 'testmatchvoice';
+  const said = { id: 'a1', text: 'Is "e4" a good start?' };
+  const send = (moves, extra) => call('sync_chess_match', { match_id: id, round: 0, user: 'w', moves, voice: true, ...extra }).then(({ structuredContent }) => structuredContent);
+  await send([]);
+  const first = wait(id);
+  await pause(30);
+  await send([], { said });
+  assert.match(await first, /said aloud at the board: "Is \\"e4\\" a good start\?".*bubble and no move/s);
+  const second = call('play_chess_move', { match_id: id, bubble: 'A classic!' }).then(({ content }) => content[0].text);
+  await pause(30);
+  const news = await send([], { said }); // sent again, which must not count twice
+  assert.deepEqual([news.bubble, news.moves], ['A classic!', []]);
+  await send(['e2e4']);
+  const answer = await second;
+  assert.match(answer, /^The user played e4\..*read aloud/s);
+});
+
 test('the assistant leaves when the user is away, and the board knows it', async () => {
   const saved = { ...limits };
   try {

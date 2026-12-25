@@ -40,7 +40,7 @@ const script = (code) => `<script>\n${code.replace(/<\/(script)/gi, '<\\/$1')}\n
 
 function buildWidget() {
   const styles = [read('widget', 'shell.css'), read('widget', 'kit.css')];
-  const scripts = [read('widget', 'bridge.js'), read('widget', 'shell.js'), read('widget', 'kit.js')];
+  const scripts = [read('widget', 'bridge.js'), read('widget', 'shell.js'), read('widget', 'kit.js'), read('widget', 'voice.js')];
   for (const game of games) {
     for (const file of game.styles) styles.push(read('games', game.id, file));
     for (const file of game.scripts) scripts.push(read('games', game.id, file));
