@@ -1,5 +1,5 @@
 node_modules/
-preview/
+/preview/
 browser/screenshots/
 *.log
 .env

@@ -29,6 +29,9 @@ for (let attempt = 1; ; attempt++) {
   }
 }
 
+const planned = await fetch(`${base}/preview/spades`, { signal: AbortSignal.timeout(20000) });
+if (!planned.ok) throw new Error(`The Spades preview answered ${planned.status}`);
+
 const { tools } = await rpc('tools/list');
 const { games } = (await rpc('tools/call', { name: 'search_games', arguments: {} })).structuredContent;
 if (!games.length) throw new Error('The server has no games.');

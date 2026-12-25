@@ -16,7 +16,7 @@
     "preview": "node scripts/preview.js",
     "inline": "node scripts/inline.js",
     "lint": "eslint .",
-    "test:browser": "node --test --test-concurrency=1 browser/games.js browser/chess.js",
+    "test:browser": "node --test --test-concurrency=1 browser/games.js browser/chess.js browser/spades.js",
     "check": "npm run lint && npm test && npm run test:browser",
     "smoke": "node scripts/smoke.js"
   },
