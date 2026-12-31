@@ -192,3 +192,7 @@ New games ask the chat app to open in full screen. Games have no title or menu: 
 
 Search and the widget pick the game up by themselves. All games ship in one page, which is simplest
 while there are few. Once that page passes about 500 KB, load each game on demand instead.
+
+## Planned games
+
+A folder in `games/` without a `game.json` is a plan. Its page is at `/preview/<id>`. Now: [Spades](games/spades/PLAN.md).

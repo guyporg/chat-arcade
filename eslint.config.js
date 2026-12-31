@@ -4,7 +4,7 @@ import globals from 'globals';
 export default [
   { ignores: ['node_modules/', 'preview/', 'browser/screenshots/'] },
   js.configs.recommended,
-  { files: ['browser/**/*.js'], languageOptions: { globals: { window: 'readonly', getComputedStyle: 'readonly' } } },
+  { files: ['browser/**/*.js'], languageOptions: { globals: { window: 'readonly', document: 'readonly', getComputedStyle: 'readonly' } } },
   {
     languageOptions: { globals: globals.node },
     rules: {

@@ -53,3 +53,11 @@ function buildWidget() {
 }
 
 export const widgetHtml = buildWidget();
+
+/** Pages that show a planned game before it is one: games/<id>/preview/. A planned game has no game.json yet. */
+export function previewHtml(id) {
+  if (!/^[a-z]+$/.test(id) || !existsSync(join(root, 'games', id, 'preview', 'index.html'))) return null;
+  return read('games', id, 'preview', 'index.html')
+    .replace('<!-- styles -->', () => `<style>\n${read('games', id, 'preview', 'style.css')}\n</style>`)
+    .replace('<!-- scripts -->', () => [read('games', id, 'engine.js'), read('games', id, 'preview', 'preview.js')].map(script).join('\n'));
+}
